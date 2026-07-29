@@ -39,7 +39,7 @@ brew services list
 
 ### 2. 配置应用
 
-编辑 `src/main/resources/application.properties`，按需补充数据源等信息，例如：
+编辑 `src/main/resources/application.yml`，按需补充数据源等信息，例如：
 
 ```properties
 spring.application.name=AiLegalAdvisor
@@ -76,7 +76,7 @@ AiLegalAdvisor/
 ├── src/main/java/com/winston/ailegaladvisor/
 │   └── AiLegalAdvisorApplication.java   # 启动入口
 ├── src/main/resources/
-│   └── application.properties           # 应用配置
+│   └── application.yml                  # 应用配置
 ├── src/test/java/                       # 单元 / 集成测试
 ├── pom.xml                              # Maven 依赖与构建配置
 └── mvnw / mvnw.cmd                      # Maven Wrapper
