@@ -2,15 +2,16 @@
 
 本目录按「操作类型」记录项目搭建与开发过程，采用 **总分结构 + 分步操作**，方便日后复习。
 
-> 最近更新：2026-07-29 — 新增本地 Git 推送 Gitee 流程笔记。
+> 最近更新：2026-07-29 — 新增 MyBatis-Plus 数据源笔记；补充 Gitee 404、JDK/JAVA_HOME Bug 复盘；配置改为 YAML。
 
 ## 文档索引
 
 | 序号 | 文档 | 类型 | 说明 |
 |------|------|------|------|
 | 01 | [脚手架搭建](./01脚手架搭建.md) | 工程初始化 | Spring Boot 后端 + Vue3 前端脚手架 |
-| 02 | [本地 MySQL 环境](./02本地MySQL环境.md) | 环境准备 | 检查 / 启动 / 版本查询 |
+| 02 | [本地 MySQL 环境](./02本地MySQL环境.md) | 环境准备 | 检查 / 启停 / 建库建表 / 数据源衔接 |
 | 03 | [本地 Git 推送到 Gitee](./03本地Git推送到Gitee.md) | 版本管理 | 建仓、提交、SSH 远端、首次 push |
+| 04 | [MyBatis-Plus 数据源与用户表](./04-MyBatisPlus数据源与用户表.md) | 后端数据访问 | MP 依赖、YAML 配置、`sys_user`、测试接口 |
 
 ## Bug 复盘
 
@@ -22,6 +23,8 @@ Bug 解决全过程单独归档，持续更新：
 |------|------|------|------|
 | 01 | [Cannot find module App.vue](./bugSaveReview/01-Cannot-find-module-App.vue.md) | TS / Vue 类型声明 | ✅ 已修复 |
 | 02 | [Cannot find native binding（rolldown）](./bugSaveReview/02-Cannot-find-native-binding-rolldown.md) | Node / Vite8 / 原生依赖 | ✅ 已修复 |
+| 03 | [Gitee 推送 404](./bugSaveReview/03-Gitee-push-404.md) | Git / 远程仓库路径 | ✅ 已修复 |
+| 04 | [JAVA_HOME 与 JDK 版本](./bugSaveReview/04-JAVA_HOME-and-JDK-version.md) | 后端构建环境 | ✅ 已修复 |
 
 ## 阅读约定
 
@@ -29,5 +32,5 @@ Bug 解决全过程单独归档，持续更新：
 - **分**：按类型拆步骤，每步含命令、关键代码、预期结果
 - **补充**：文末记录踩坑与注意事项 / 复盘预防
 
-> - 正常操作流程 → 追加 `03xxx.md`、`04xxx.md` …
+> - 正常操作流程 → 追加 `05xxx.md` …
 > - Bug 修复过程 → 追加到 `bugSaveReview/`，并更新两边索引

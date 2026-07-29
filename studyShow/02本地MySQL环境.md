@@ -104,12 +104,14 @@ mybatis-plus:
       id-type: auto
 ```
 
-访问层：MyBatis-Plus（`User` + `UserMapper` + `UserController`）。
+访问层：MyBatis-Plus（`User` + `UserMapper` + `UserController`）。完整步骤见 [04 MyBatis-Plus 数据源与用户表](./04-MyBatisPlus数据源与用户表.md)。
 
 测试接口：
 
 - `GET /api/users`
 - `POST /api/users`
+
+> 配置已从 `application.properties` 迁移为 `application.yml`（内容等价，层级写法）。
 
 ---
 

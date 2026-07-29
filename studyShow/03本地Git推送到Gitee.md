@@ -237,6 +237,8 @@ fatal: Could not read from remote repository.
 | `origin` 指向了错误地址 | `git remote -v` 检查并用 `set-url` 修正 |
 | 无该仓库权限 | 确认登录账号与仓库所有者一致 |
 
+完整复盘见 [Bug 03 · Gitee 推送 404](./bugSaveReview/03-Gitee-push-404.md)。
+
 ### 6.2 本地有提交、远端也用 README 初始化
 
 两端历史分叉时，首次推送可能被拒绝。优先让远端保持**空仓库**；若已分叉，需按提示 `pull --rebase` 或合并后再推（慎用强制推送）。

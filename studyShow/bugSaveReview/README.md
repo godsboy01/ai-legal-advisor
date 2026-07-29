@@ -2,12 +2,16 @@
 
 本目录专门记录 **Bug 发现 → 排查 → 修复 → 验证 → 复盘** 的全过程，采用与 `studyShow` 一致的 **总分结构**，方便日后检索同类问题。
 
+> 最近更新：2026-07-29 — 新增 03 Gitee 404、04 JAVA_HOME/JDK。
+
 ## 文档索引
 
 | 序号 | 文档 | 类型 | 状态 |
 |------|------|------|------|
 | 01 | [Cannot find module App.vue](./01-Cannot-find-module-App.vue.md) | TypeScript / Vue 类型声明 | ✅ 已修复 |
 | 02 | [Cannot find native binding（rolldown）](./02-Cannot-find-native-binding-rolldown.md) | Node / Vite8 / 原生依赖 | ✅ 已修复 |
+| 03 | [Gitee 推送 404](./03-Gitee-push-404.md) | Git / 远程仓库路径 | ✅ 已修复 |
+| 04 | [JAVA_HOME 与 JDK 版本](./04-JAVA_HOME-and-JDK-version.md) | 后端构建环境 | ✅ 已修复 |
 
 ## 阅读约定（总分格式）
 
@@ -25,4 +29,4 @@
 例如：01-Cannot-find-module-App.vue.md
 ```
 
-> 后续每解决一个 Bug，在此目录新增一篇，并同步更新本索引表。
+> 后续每解决一个 Bug，在此目录新增一篇，并同步更新本索引表与 [../README.md](../README.md)。
