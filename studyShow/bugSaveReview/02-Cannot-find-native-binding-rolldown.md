@@ -21,12 +21,14 @@ imported from vite-plugin-inspect
 
 ### 1.2 影响范围
 
-| 项 | 说明 |
-|----|------|
-| 端 | 前端（Vue3 + Vite 8） |
+
+| 项   | 说明                                |
+| --- | --------------------------------- |
+| 端   | 前端（Vue3 + Vite 8）                 |
 | 工具链 | Vite 8 底层依赖 **rolldown**（含平台原生绑定） |
-| 运行时 | **开发服无法启动** |
-| 严重度 | 高（阻塞本地前端开发） |
+| 运行时 | **开发服无法启动**                       |
+| 严重度 | 高（阻塞本地前端开发）                       |
+
 
 ### 1.3 一句话结论
 
@@ -34,7 +36,11 @@ Vite 8 需要对应平台的 rolldown 原生包；Node 版本过低 + npm option
 
 ---
 
+
+
 ## 二、复现
+
+
 
 ### 2.1 触发条件
 
@@ -48,27 +54,39 @@ cd frontend
 npm run dev
 ```
 
-### 2.2 环境对照（出问题当时）
 
-| 项 | 值 |
-|----|-----|
-| Node | v20.13.1（过低） |
-| 架构 | darwin arm64 |
-| Vite | ^8.1.5 |
-| 缺失包 | `@rolldown/binding-darwin-arm64` |
+
+### 2.2 环境对照（出问题2当时）
+
+
+| 项    | 值                                |
+| ---- | -------------------------------- |
+| Node | v20.13.1（过低）                     |
+| 架构   | darwin arm64                     |
+| Vite | ^8.1.5                           |
+| 缺失包  | `@rolldown/binding-darwin-arm64` |
+
 
 ---
 
+
+
 ## 三、定位过程
+
+
 
 ### 3.1 类型：依赖 / 环境排查
 
-| 步骤 | 动作 | 结果 |
-|------|------|------|
-| 1 | 阅读报错栈 | 明确是 rolldown 找不到原生 binding |
-| 2 | 检查 `node_modules/@rolldown` | ❌ 无 `binding-darwin-arm64` |
-| 3 | 对照 `package.json` → `engines.node` | 要求 Node 22+，本机为 20 |
-| 4 | 确认 npm optional dependencies 已知问题 | 与报错提示的 [npm#4828](https://github.com/npm/cli/issues/4828) 一致 |
+
+| 步骤  | 动作                                 | 结果                                                           |
+| --- | ---------------------------------- | ------------------------------------------------------------ |
+| 1   | 阅读报错栈                              | 明确是 rolldown 找不到原生 binding                                   |
+| 2   | 检查 `node_modules/@rolldown`        | ❌ 无 `binding-darwin-arm64`                                   |
+| 3   | 对照 `package.json` → `engines.node` | 要求 Node 22+，本机为 20                                           |
+| 4   | 确认 npm optional dependencies 已知问题  | 与报错提示的 [npm#4828](https://github.com/npm/cli/issues/4828) 一致 |
+
+
+
 
 ### 3.2 根因说明
 
@@ -78,7 +96,11 @@ npm run dev
 
 ---
 
+
+
 ## 四、修复步骤
+
+
 
 ### 4.1 类型：升级 Node（nvm）
 
@@ -96,6 +118,8 @@ npm -v
 
 > 新开终端后若仍是旧版本，再执行一次 `nvm use 22`（或确认 shell 已加载 nvm）。
 
+
+
 ### 4.2 类型：清理并重装前端依赖
 
 ```bash
@@ -111,6 +135,8 @@ ls node_modules/@rolldown
 # 应能看到 binding-darwin-arm64（Apple Silicon）
 ```
 
+
+
 ### 4.3 类型：补齐连带缺失包（如有）
 
 若启动仍报 `ohash` 找不到（`vite-plugin-vue-devtools` → `vite-plugin-inspect`）：
@@ -121,7 +147,11 @@ npm install ohash --save-dev
 
 ---
 
+
+
 ## 五、验证
+
+
 
 ### 5.1 类型：类型检查
 
@@ -149,7 +179,11 @@ VITE v8.x.x  ready in xxx ms
 
 ---
 
+
+
 ## 六、复盘
+
+
 
 ### 6.1 为什么容易再犯
 
@@ -157,14 +191,20 @@ VITE v8.x.x  ready in xxx ms
 2. 只跑 `npm install` 不检查 `@rolldown/binding-*` 是否装上
 3. 换 Node 版本后未清理 `node_modules` / lockfile，旧依赖残留
 
+
+
 ### 6.2 预防建议
 
-| 建议 | 做法 |
-|------|------|
-| 对齐 engines | 新建前端后先看 `package.json` 的 `engines.node`，用 nvm 对齐 |
-| 装完检查原生包 | `ls node_modules/@rolldown`，确认有当前平台 binding |
+
+| 建议          | 做法                                                 |
+| ----------- | -------------------------------------------------- |
+| 对齐 engines  | 新建前端后先看 `package.json` 的 `engines.node`，用 nvm 对齐   |
+| 装完检查原生包     | `ls node_modules/@rolldown`，确认有当前平台 binding        |
 | 换 Node 后必重装 | 切换主版本后删除 `node_modules` + lockfile 再 `npm install` |
-| 默认 Node | `nvm alias default 22`，减少新终端回退到旧版本 |
+| 默认 Node     | `nvm alias default 22`，减少新终端回退到旧版本                 |
+
+
+
 
 ### 6.3 关联文档
 
@@ -174,12 +214,17 @@ VITE v8.x.x  ready in xxx ms
 
 ---
 
+
+
 ## 七、状态
 
-| 项 | 状态 |
-|----|------|
-| 问题修复 | ✅ 已完成 |
-| Node 升级到 22 | ✅ 已完成（nvm default → 22） |
-| 依赖重装 / binding 就绪 | ✅ 已验证 |
-| 开发服可启动 | ✅ 已验证（http://localhost:5173/） |
-| 笔记归档 | ✅ 本文 |
+
+| 项                 | 状态                                                       |
+| ----------------- | -------------------------------------------------------- |
+| 问题修复              | ✅ 已完成                                                    |
+| Node 升级到 22       | ✅ 已完成（nvm default → 22）                                  |
+| 依赖重装 / binding 就绪 | ✅ 已验证                                                    |
+| 开发服可启动            | ✅ 已验证（[http://localhost:5173/）](http://localhost:5173/）) |
+| 笔记归档              | ✅ 本文                                                     |
+
+
