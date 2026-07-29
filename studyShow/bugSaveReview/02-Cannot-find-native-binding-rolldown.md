@@ -224,7 +224,7 @@ VITE v8.x.x  ready in xxx ms
 | 问题修复              | ✅ 已完成                                                    |
 | Node 升级到 22       | ✅ 已完成（nvm default → 22）                                  |
 | 依赖重装 / binding 就绪 | ✅ 已验证                                                    |
-| 开发服可启动            | ✅ 已验证（[http://localhost:5173/）](http://localhost:5173/）) |
+| 开发服可启动            | ✅ 已验证（http://localhost:5173/） |
 | 笔记归档              | ✅ 本文                                                     |
 
 
