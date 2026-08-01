@@ -5,7 +5,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-@MapperScan("com.winston.ailegaladvisor.mapper")
+@MapperScan("com.winston.ailegaladvisor.modules")
 public class AiLegalAdvisorApplication {
 
     public static void main(String[] args) {

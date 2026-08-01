@@ -1,4 +1,4 @@
-package com.winston.ailegaladvisor.entity;
+package com.winston.ailegaladvisor.modules.user.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
