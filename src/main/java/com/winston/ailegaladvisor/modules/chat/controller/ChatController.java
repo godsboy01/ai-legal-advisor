@@ -1,0 +1,87 @@
+package com.winston.ailegaladvisor.modules.chat.controller;
+
+import com.winston.ailegaladvisor.common.result.Result;
+import com.winston.ailegaladvisor.common.security.SecurityUtils;
+import com.winston.ailegaladvisor.modules.chat.dto.MessageResponse;
+import com.winston.ailegaladvisor.modules.chat.dto.SendMessageRequest;
+import com.winston.ailegaladvisor.modules.chat.dto.SessionCreateRequest;
+import com.winston.ailegaladvisor.modules.chat.dto.SessionResponse;
+import com.winston.ailegaladvisor.modules.chat.service.ChatService;
+import com.winston.ailegaladvisor.security.LoginUserDetails;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.util.List;
+
+/**
+ * 咨询会话接口。
+ */
+@Tag(name = "咨询会话")
+@SecurityRequirement(name = "bearerAuth")
+@RestController
+@RequestMapping("/api/v1/sessions")
+@RequiredArgsConstructor
+public class ChatController {
+
+    private final ChatService chatService;
+
+    @Operation(summary = "会话列表")
+    @GetMapping
+    public Result<List<SessionResponse>> listSessions() {
+        LoginUserDetails user = SecurityUtils.requireLoginUser();
+        return Result.ok(chatService.listSessions(user.getId()));
+    }
+
+    @Operation(summary = "新建会话")
+    @PostMapping
+    public Result<SessionResponse> createSession(@Valid @RequestBody(required = false) SessionCreateRequest request) {
+        LoginUserDetails user = SecurityUtils.requireLoginUser();
+        SessionCreateRequest body = request == null ? new SessionCreateRequest() : request;
+        return Result.ok(chatService.createSession(user.getId(), body));
+    }
+
+    @Operation(summary = "删除会话")
+    @DeleteMapping("/{id}")
+    public Result<Void> deleteSession(@PathVariable("id") Long id) {
+        LoginUserDetails user = SecurityUtils.requireLoginUser();
+        chatService.deleteSession(user.getId(), id);
+        return Result.ok();
+    }
+
+    @Operation(summary = "消息历史")
+    @GetMapping("/{id}/messages")
+    public Result<List<MessageResponse>> listMessages(@PathVariable("id") Long id) {
+        LoginUserDetails user = SecurityUtils.requireLoginUser();
+        return Result.ok(chatService.listMessages(user.getId(), id));
+    }
+
+    @Operation(summary = "发送消息（非流式）")
+    @PostMapping("/{id}/messages")
+    public Result<MessageResponse> sendMessage(
+            @PathVariable("id") Long id,
+            @Valid @RequestBody SendMessageRequest request) {
+        LoginUserDetails user = SecurityUtils.requireLoginUser();
+        return Result.ok(chatService.sendMessage(user.getId(), id, request));
+    }
+
+    @Operation(summary = "发送消息（SSE 流式）")
+    @PostMapping(value = "/{id}/messages/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter streamMessage(
+            @PathVariable("id") Long id,
+            @Valid @RequestBody SendMessageRequest request) {
+        LoginUserDetails user = SecurityUtils.requireLoginUser();
+        return chatService.streamMessage(user.getId(), id, request);
+    }
+}

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import AppPageShell from '@/components/AppPageShell.vue'
 import { createUser, fetchUsers, type UserItem } from '@/api/user'
 import { useUserStore } from '@/stores/user'
 
-const router = useRouter()
 const userStore = useUserStore()
 const loading = ref(false)
 const users = ref<UserItem[]>([])
@@ -41,12 +40,6 @@ const handleCreate = async () => {
   await loadUsers()
 }
 
-const handleLogout = async () => {
-  userStore.logout()
-  ElMessage.success('已退出登录')
-  await router.push('/login')
-}
-
 onMounted(() => {
   void userStore.loadProfile().catch(() => undefined)
   void loadUsers()
@@ -54,15 +47,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page">
-    <header class="header">
-      <div>
-        <h1>AiLegalAdvisor</h1>
-        <p>已登录：{{ userStore.displayName || '未知用户' }} · 可管理测试用户</p>
-      </div>
-      <el-button @click="handleLogout">退出登录</el-button>
-    </header>
-
+  <AppPageShell title="人员管理" subtitle="管理系统用户账号，完成后可返回法律咨询继续使用。">
     <el-card class="card">
       <template #header>新建测试用户</template>
       <el-form label-width="80px" @submit.prevent>
@@ -92,34 +77,10 @@ onMounted(() => {
         <el-table-column prop="createdAt" label="创建时间" min-width="160" />
       </el-table>
     </el-card>
-  </div>
+  </AppPageShell>
 </template>
 
 <style scoped>
-.page {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 32px 20px 48px;
-}
-
-.header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 24px;
-}
-
-.header h1 {
-  margin: 0 0 8px;
-  font-size: 28px;
-}
-
-.header p {
-  margin: 0;
-  color: #666;
-}
-
 .card {
   margin-bottom: 20px;
 }

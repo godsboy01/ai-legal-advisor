@@ -36,3 +36,12 @@ app:
     # 开发用密钥（至少 32 字节）；生产请改为环境变量
     secret: AiLegalAdvisorDevJwtSecretKey_ChangeMe_32bytes!
     expire-hours: 72
+  llm:
+    # OpenAI 兼容接口（经 LangChain4j）；未配置 api-key 时自动使用 mock 流式回复
+    base-url: ${LLM_BASE_URL:https://api.deepseek.com}
+    api-key: ${LLM_API_KEY:}
+    model: ${LLM_MODEL:deepseek-chat}
+    system-prompt: >
+      你是「AiLegalAdvisor」AI 法律顾问助手。请用简洁、结构化的中文回答用户的法律咨询。
+      回答时需：1）先给结论要点；2）说明可能适用的法律方向（不确定时如实说明）；
+      3）提示用户补充关键事实；4）明确声明：内容仅供一般性参考，不构成正式法律意见或代理服务。

@@ -1,0 +1,671 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import MarkdownIt from 'markdown-it'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  createSession,
+  deleteSession,
+  fetchMessages,
+  fetchSessions,
+  streamMessage,
+  type ChatMessage,
+  type ChatSession,
+} from '@/api/chat'
+import { useUserStore } from '@/stores/user'
+
+const md = new MarkdownIt({
+  html: false,
+  linkify: true,
+  breaks: true,
+})
+
+const examplePrompts = [
+  '劳动合同被单方面解除，我可以主张哪些权利？',
+  '租房合同到期房东不退押金怎么办？',
+  '网购商品七天无理由退货被拒绝如何维权？',
+]
+
+const router = useRouter()
+const userStore = useUserStore()
+
+const SIDEBAR_COLLAPSED_KEY = 'chat-sidebar-collapsed'
+
+const sessions = ref<ChatSession[]>([])
+const messages = ref<ChatMessage[]>([])
+const activeSessionId = ref<number | null>(null)
+const input = ref('')
+const loadingSessions = ref(false)
+const loadingMessages = ref(false)
+const sending = ref(false)
+const messagePanel = ref<HTMLElement | null>(null)
+const sidebarCollapsed = ref(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1')
+
+const showEmptyState = computed(() => !activeSessionId.value || messages.value.length === 0)
+
+const toggleSidebar = () => {
+  sidebarCollapsed.value = !sidebarCollapsed.value
+  localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed.value ? '1' : '0')
+}
+
+const renderMarkdown = (content: string) => md.render(content || '')
+
+const scrollToBottom = async () => {
+  await nextTick()
+  if (messagePanel.value) {
+    messagePanel.value.scrollTop = messagePanel.value.scrollHeight
+  }
+}
+
+const loadSessions = async () => {
+  loadingSessions.value = true
+  try {
+    sessions.value = await fetchSessions()
+  } finally {
+    loadingSessions.value = false
+  }
+}
+
+const loadMessages = async (sessionId: number) => {
+  loadingMessages.value = true
+  try {
+    messages.value = await fetchMessages(sessionId)
+    await scrollToBottom()
+  } finally {
+    loadingMessages.value = false
+  }
+}
+
+/** 仅切换到空白对话态，不落库 */
+const handleNewChat = () => {
+  if (sending.value) {
+    ElMessage.warning('请等待当前回复完成')
+    return
+  }
+  activeSessionId.value = null
+  messages.value = []
+  input.value = ''
+}
+
+const handleSelectSession = (sessionId: number) => {
+  if (sending.value) {
+    ElMessage.warning('请等待当前回复完成')
+    return
+  }
+  activeSessionId.value = sessionId
+}
+
+const handleDeleteSession = async (sessionId: number, event: Event) => {
+  event.stopPropagation()
+  try {
+    await ElMessageBox.confirm('删除后无法恢复，确认删除该对话？', '删除对话', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+
+  await deleteSession(sessionId)
+  sessions.value = sessions.value.filter((item) => item.id !== sessionId)
+  if (activeSessionId.value === sessionId) {
+    handleNewChat()
+  }
+  ElMessage.success('已删除')
+}
+
+const fillPrompt = (text: string) => {
+  input.value = text
+}
+
+const ensureSessionId = async (): Promise<number> => {
+  if (activeSessionId.value) {
+    return activeSessionId.value
+  }
+  const session = await createSession()
+  sessions.value = [session, ...sessions.value]
+  activeSessionId.value = session.id
+  return session.id
+}
+
+const handleSend = async () => {
+  const content = input.value.trim()
+  if (!content || sending.value) return
+
+  sending.value = true
+  let sessionId: number
+  try {
+    sessionId = await ensureSessionId()
+  } catch {
+    sending.value = false
+    ElMessage.error('创建会话失败')
+    return
+  }
+
+  const userMsg: ChatMessage = {
+    id: Date.now(),
+    sessionId,
+    role: 'user',
+    content,
+    status: 'SUCCESS',
+  }
+  const assistantMsg: ChatMessage = {
+    id: Date.now() + 1,
+    sessionId,
+    role: 'assistant',
+    content: '',
+    status: 'SUCCESS',
+  }
+  messages.value.push(userMsg, assistantMsg)
+  input.value = ''
+  await scrollToBottom()
+
+  try {
+    await streamMessage(sessionId, content, {
+      onDelta: (delta) => {
+        assistantMsg.content += delta
+        void scrollToBottom()
+      },
+      onError: () => {
+        assistantMsg.status = 'FAILED'
+      },
+    })
+    await loadSessions()
+  } catch (error) {
+    assistantMsg.status = 'FAILED'
+    if (!assistantMsg.content) {
+      assistantMsg.content = error instanceof Error ? error.message : '发送失败'
+    }
+    ElMessage.error('回复生成失败')
+  } finally {
+    sending.value = false
+    await loadMessages(sessionId)
+  }
+}
+
+const handleLogout = async () => {
+  userStore.logout()
+  await router.push('/login')
+}
+
+watch(activeSessionId, (id) => {
+  if (id != null) {
+    void loadMessages(id)
+  } else {
+    messages.value = []
+  }
+})
+
+onMounted(async () => {
+  await loadSessions()
+  // 默认进入空白对话态，不自动建库
+  activeSessionId.value = null
+  messages.value = []
+})
+</script>
+
+<template>
+  <div class="chat-shell" :class="{ 'sidebar-collapsed': sidebarCollapsed }">
+    <aside v-show="!sidebarCollapsed" class="sidebar">
+      <div class="sidebar-top">
+        <button class="icon-btn" type="button" title="隐藏侧边栏" @click="toggleSidebar">
+          <el-icon :size="18"><Fold /></el-icon>
+        </button>
+        <div class="brand-row">
+          <div class="brand">AiLegalAdvisor</div>
+          <div class="user">{{ userStore.displayName }}</div>
+        </div>
+      </div>
+
+      <button class="new-chat-btn" type="button" @click="handleNewChat">
+        <el-icon><Plus /></el-icon>
+        <span>新对话</span>
+      </button>
+
+      <div class="history-label">历史对话</div>
+      <div v-loading="loadingSessions" class="session-list">
+        <div
+          v-for="item in sessions"
+          :key="item.id"
+          class="session-item"
+          :class="{ active: item.id === activeSessionId }"
+          @click="handleSelectSession(item.id)"
+        >
+          <span class="session-title">{{ item.title }}</span>
+          <button
+            class="delete-btn"
+            type="button"
+            title="删除"
+            @click="handleDeleteSession(item.id, $event)"
+          >
+            <el-icon><Delete /></el-icon>
+          </button>
+        </div>
+        <div v-if="!sessions.length" class="empty">暂无历史，发送第一条消息后会出现在这里</div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="footer-btn" type="button" @click="router.push('/users')">人员管理</button>
+        <button class="footer-btn ghost" type="button" @click="handleLogout">退出登录</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header v-if="sidebarCollapsed" class="main-toolbar">
+        <button class="icon-btn surface" type="button" title="打开侧边栏" @click="toggleSidebar">
+          <el-icon :size="18"><Menu /></el-icon>
+        </button>
+      </header>
+
+      <div ref="messagePanel" v-loading="loadingMessages" class="main-body">
+        <section v-if="showEmptyState" class="hero">
+          <h1>我是 AiLegalAdvisor</h1>
+          <p>可以帮你梳理法律问题、分析风险点，并给出一般性建议（已接入 LangChain4j）。</p>
+          <div class="chips">
+            <button
+              v-for="item in examplePrompts"
+              :key="item"
+              type="button"
+              class="chip"
+              @click="fillPrompt(item)"
+            >
+              {{ item }}
+            </button>
+          </div>
+        </section>
+
+        <section v-else class="messages">
+          <div
+            v-for="msg in messages"
+            :key="msg.id"
+            class="bubble"
+            :class="[msg.role, { failed: msg.status === 'FAILED' }]"
+          >
+            <div class="role">{{ msg.role === 'user' ? '我' : '顾问' }}</div>
+            <div
+              v-if="msg.role === 'assistant'"
+              class="content md"
+              v-html="renderMarkdown(msg.content || (sending ? '思考中…' : ''))"
+            />
+            <div v-else class="content">{{ msg.content }}</div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="composer-wrap">
+        <div class="composer">
+          <el-input
+            v-model="input"
+            type="textarea"
+            :autosize="{ minRows: 2, maxRows: 6 }"
+            resize="none"
+            placeholder="给 AiLegalAdvisor 发送消息"
+            :disabled="sending"
+            @keydown.enter.exact.prevent="handleSend"
+          />
+          <div class="composer-bar">
+            <span class="tip">Enter 发送 · Shift+Enter 换行</span>
+            <el-button type="primary" round :loading="sending" :disabled="!input.trim()" @click="handleSend">
+              发送
+            </el-button>
+          </div>
+        </div>
+        <div class="disclaimer">内容仅供一般性参考，不构成正式法律意见</div>
+      </footer>
+    </main>
+  </div>
+</template>
+
+<style scoped>
+.chat-shell {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  min-height: 100vh;
+  background: #f7f8fa;
+  color: #1f2329;
+  transition: grid-template-columns 0.22s ease;
+}
+
+.chat-shell.sidebar-collapsed {
+  grid-template-columns: 1fr;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 12px;
+  background: #f0f2f5;
+  border-right: 1px solid #e5e7eb;
+  min-width: 0;
+}
+
+.sidebar-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+
+.icon-btn {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #475467;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-btn:hover {
+  background: #e8ebf0;
+  color: #1f2329;
+}
+
+.icon-btn.surface {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+}
+
+.brand-row {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px 0;
+}
+
+.brand {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.user {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #667085;
+}
+
+.new-chat-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  border: 1px solid #d0d5dd;
+  background: #fff;
+  border-radius: 999px;
+  padding: 10px 12px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.new-chat-btn:hover {
+  border-color: #4f6ef7;
+  color: #4f6ef7;
+}
+
+.main-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px 0;
+}
+
+.history-label {
+  padding: 4px 8px 0;
+  font-size: 12px;
+  color: #98a2b3;
+}
+
+.session-list {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.session-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 10px;
+  padding: 10px 10px;
+  cursor: pointer;
+}
+
+.session-item:hover,
+.session-item.active {
+  background: #e8ebf0;
+}
+
+.session-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.delete-btn {
+  opacity: 0;
+  border: 0;
+  background: transparent;
+  color: #98a2b3;
+  cursor: pointer;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 6px;
+}
+
+.session-item:hover .delete-btn,
+.session-item.active .delete-btn {
+  opacity: 1;
+}
+
+.delete-btn:hover {
+  color: #f04438;
+  background: rgba(240, 68, 56, 0.08);
+}
+
+.empty {
+  color: #98a2b3;
+  font-size: 12px;
+  padding: 8px;
+  line-height: 1.5;
+}
+
+.sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.footer-btn {
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+}
+
+.footer-btn.ghost {
+  background: transparent;
+  color: #667085;
+}
+
+.footer-btn:hover {
+  background: #e8ebf0;
+}
+
+.main {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-width: 0;
+}
+
+.chat-shell:not(.sidebar-collapsed) .main {
+  grid-template-rows: 1fr auto;
+}
+
+.main-body {
+  overflow: auto;
+  padding: 24px 16px 8px;
+}
+
+.hero {
+  max-width: 760px;
+  margin: 12vh auto 0;
+  text-align: center;
+}
+
+.hero h1 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.hero p {
+  margin: 14px auto 0;
+  max-width: 560px;
+  color: #667085;
+  line-height: 1.6;
+}
+
+.chips {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.chip {
+  max-width: 320px;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  border-radius: 14px;
+  padding: 12px 14px;
+  text-align: left;
+  cursor: pointer;
+  font-size: 13px;
+  color: #344054;
+  line-height: 1.45;
+}
+
+.chip:hover {
+  border-color: #b8c4ff;
+  background: #f5f7ff;
+}
+
+.messages {
+  max-width: 820px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 12px;
+}
+
+.bubble {
+  max-width: min(720px, 92%);
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid #eef0f3;
+}
+
+.bubble.user {
+  align-self: flex-end;
+  background: #eef3ff;
+  border-color: #d9e3ff;
+}
+
+.bubble.assistant {
+  align-self: flex-start;
+}
+
+.bubble.failed {
+  border-color: #f5a3a3;
+}
+
+.role {
+  font-size: 12px;
+  color: #98a2b3;
+  margin-bottom: 6px;
+}
+
+.content {
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+
+.content.md {
+  white-space: normal;
+}
+
+.content.md :deep(p) {
+  margin: 0 0 0.55em;
+}
+
+.content.md :deep(p:last-child) {
+  margin-bottom: 0;
+}
+
+.composer-wrap {
+  padding: 8px 16px 18px;
+}
+
+.composer {
+  max-width: 820px;
+  margin: 0 auto;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 18px;
+  padding: 12px 14px 10px;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.04);
+}
+
+.composer-bar {
+  margin-top: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.tip {
+  font-size: 12px;
+  color: #98a2b3;
+}
+
+.disclaimer {
+  max-width: 820px;
+  margin: 10px auto 0;
+  text-align: center;
+  font-size: 12px;
+  color: #98a2b3;
+}
+
+@media (max-width: 860px) {
+  .chat-shell:not(.sidebar-collapsed) {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    border-right: 0;
+    border-bottom: 1px solid #e5e7eb;
+  }
+
+  .hero {
+    margin-top: 6vh;
+  }
+}
+</style>
