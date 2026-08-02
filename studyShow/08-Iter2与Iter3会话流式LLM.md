@@ -33,13 +33,15 @@ LLM 集成：`integration.llm`（`RoutingLlmClient` → Mock / `LangChain4jLlmCl
 ## 三、配置真实模型
 
 ```bash
-export LLM_API_KEY=sk-xxx
-export LLM_BASE_URL=https://api.deepseek.com   # 可选
-export LLM_MODEL=deepseek-chat                 # 可选
-./mvnw spring-boot:run
+# 推荐：DeepSeek 专用变量（见 application-dev.yml）
+export DEEPSEEK_API_KEY=sk-xxx
+# 兼容旧变量：LLM_API_KEY / LLM_BASE_URL / LLM_MODEL
+./mvnw spring-boot:run                         # 默认 profile=dev
 ```
 
-未设置 `LLM_API_KEY` 时自动 Mock 流式回复，便于本地联调。
+未设置 Key 时自动 Mock 流式回复。DeepSeek 依赖为 `langchain4j` + `langchain4j-open-ai`（OpenAI 兼容，无单独 deepseek 包）。
+
+多环境配置：`application.yml`（公共）+ `application-dev.yml`（MySQL + DeepSeek）+ `application-test.yml`（H2）。
 
 ---
 
@@ -78,6 +80,18 @@ export LLM_MODEL=deepseek-chat                 # 可选
 - `base-url` 会规范化为带 `/v1`（如 `https://api.deepseek.com/v1`）
 - 业务仍只依赖 `LlmClient`，便于后续接 RAG / Tools
 
-## 八、下一步
+## 八、踩坑：SSE 完成后 Access Denied
+
+现象：助手消息已落库、流式内容也返回了，但后端报 `AuthorizationDeniedException`，并伴随 `response is already committed`。
+
+原因：Spring Security 6+ 默认也会拦截 `DispatcherType.ASYNC`；`SseEmitter.complete()` 触发异步分发时请求里已没有 JWT。
+
+处理：在 `SecurityConfig` 中放行异步/错误分发：
+
+```java
+.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
+```
+
+## 九、下一步
 
 - **Iter-4**：材料上传。见 [05 系统迭代计划](./05系统迭代计划.md)。

@@ -37,22 +37,24 @@ brew services restart mysql
 brew services list
 ```
 
-### 2. 配置应用
+### 2. 配置应用（多环境）
 
-编辑 `src/main/resources/application.yml`，按需补充数据源等信息，例如：
+| 文件 | 用途 |
+|------|------|
+| `application.yml` | 公共配置；默认激活 `dev` |
+| `application-dev.yml` | 本地开发（MySQL、SQL 日志、CORS） |
+| `application-test.yml` | 单元测试（H2 内存库） |
 
-```properties
-spring.application.name=AiLegalAdvisor
-
-spring.datasource.url=jdbc:mysql://localhost:3306/ai_legal_advisor?useSSL=false&serverTimezone=UTC&characterEncoding=utf8
-spring.datasource.username=root
-spring.datasource.password=your_password
-```
+本地数据源可改 `application-dev.yml`，或用环境变量覆盖：`DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USERNAME` / `DB_PASSWORD`。
 
 ### 3. 启动项目
 
 ```bash
+# 默认 spring.profiles.default=dev
 ./mvnw spring-boot:run
+
+# 显式指定环境
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
 或在 IDE 中运行主类：
@@ -66,6 +68,7 @@ com.winston.ailegaladvisor.AiLegalAdvisorApplication
 ### 4. 运行测试
 
 ```bash
+# 测试类已 @ActiveProfiles("test")，使用 H2，无需本机 MySQL
 ./mvnw test
 ```
 
@@ -76,7 +79,9 @@ AiLegalAdvisor/
 ├── src/main/java/com/winston/ailegaladvisor/
 │   └── AiLegalAdvisorApplication.java   # 启动入口
 ├── src/main/resources/
-│   └── application.yml                  # 应用配置
+│   ├── application.yml                  # 公共配置
+│   ├── application-dev.yml              # 开发环境
+│   └── application-test.yml             # 测试环境
 ├── src/test/java/                       # 单元 / 集成测试
 ├── pom.xml                              # Maven 依赖与构建配置
 └── mvnw / mvnw.cmd                      # Maven Wrapper

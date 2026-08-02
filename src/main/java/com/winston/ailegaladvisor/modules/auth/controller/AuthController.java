@@ -5,6 +5,7 @@ import com.winston.ailegaladvisor.modules.auth.dto.LoginRequest;
 import com.winston.ailegaladvisor.modules.auth.dto.LoginResponse;
 import com.winston.ailegaladvisor.modules.auth.dto.RegisterRequest;
 import com.winston.ailegaladvisor.modules.auth.service.AuthService;
+import com.winston.ailegaladvisor.modules.oplog.annotation.OpLog;
 import com.winston.ailegaladvisor.modules.user.dto.UserResponse;
 import com.winston.ailegaladvisor.security.LoginUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,18 +31,21 @@ public class AuthController {
 
     private final AuthService authService;
 
+    @OpLog(module = "认证", action = "注册")
     @Operation(summary = "注册")
     @PostMapping("/register")
     public Result<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
         return Result.ok(authService.register(request));
     }
 
+    @OpLog(module = "认证", action = "登录")
     @Operation(summary = "登录")
     @PostMapping("/login")
     public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         return Result.ok(authService.login(request));
     }
 
+    @OpLog(module = "认证", action = "查询当前用户", recordParams = false)
     @Operation(summary = "当前用户", security = @SecurityRequirement(name = "bearerAuth"))
     @GetMapping("/me")
     public Result<UserResponse> me(@AuthenticationPrincipal LoginUserDetails principal) {

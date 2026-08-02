@@ -7,6 +7,7 @@ import com.winston.ailegaladvisor.modules.chat.dto.SendMessageRequest;
 import com.winston.ailegaladvisor.modules.chat.dto.SessionCreateRequest;
 import com.winston.ailegaladvisor.modules.chat.dto.SessionResponse;
 import com.winston.ailegaladvisor.modules.chat.service.ChatService;
+import com.winston.ailegaladvisor.modules.oplog.annotation.OpLog;
 import com.winston.ailegaladvisor.security.LoginUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -37,6 +38,7 @@ public class ChatController {
 
     private final ChatService chatService;
 
+    @OpLog(module = "咨询会话", action = "会话列表", recordParams = false)
     @Operation(summary = "会话列表")
     @GetMapping
     public Result<List<SessionResponse>> listSessions() {
@@ -44,6 +46,7 @@ public class ChatController {
         return Result.ok(chatService.listSessions(user.getId()));
     }
 
+    @OpLog(module = "咨询会话", action = "新建会话")
     @Operation(summary = "新建会话")
     @PostMapping
     public Result<SessionResponse> createSession(@Valid @RequestBody(required = false) SessionCreateRequest request) {
@@ -52,6 +55,7 @@ public class ChatController {
         return Result.ok(chatService.createSession(user.getId(), body));
     }
 
+    @OpLog(module = "咨询会话", action = "删除会话")
     @Operation(summary = "删除会话")
     @DeleteMapping("/{id}")
     public Result<Void> deleteSession(@PathVariable("id") Long id) {
@@ -60,6 +64,7 @@ public class ChatController {
         return Result.ok();
     }
 
+    @OpLog(module = "咨询会话", action = "消息历史", recordParams = false)
     @Operation(summary = "消息历史")
     @GetMapping("/{id}/messages")
     public Result<List<MessageResponse>> listMessages(@PathVariable("id") Long id) {
@@ -67,6 +72,7 @@ public class ChatController {
         return Result.ok(chatService.listMessages(user.getId(), id));
     }
 
+    @OpLog(module = "咨询会话", action = "发送消息")
     @Operation(summary = "发送消息（非流式）")
     @PostMapping("/{id}/messages")
     public Result<MessageResponse> sendMessage(
@@ -76,6 +82,7 @@ public class ChatController {
         return Result.ok(chatService.sendMessage(user.getId(), id, request));
     }
 
+    @OpLog(module = "咨询会话", action = "流式发送消息")
     @Operation(summary = "发送消息（SSE 流式）")
     @PostMapping(value = "/{id}/messages/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter streamMessage(

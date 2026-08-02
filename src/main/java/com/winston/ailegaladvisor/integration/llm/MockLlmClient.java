@@ -49,7 +49,7 @@ public class MockLlmClient implements LlmClient {
 
                 ### 结论要点
                 1. 这是本地 Mock 回复，用于验证会话与流式输出链路。
-                2. 配置环境变量 `LLM_API_KEY`（及可选 `LLM_BASE_URL` / `LLM_MODEL`）后，将通过 LangChain4j 调用真实大模型。
+                2. 配置环境变量 `DEEPSEEK_API_KEY`（或 `LLM_API_KEY`）后，将通过 LangChain4j 调用 DeepSeek。
 
                 ### 建议你补充
                 - 主体身份（个人/公司）
