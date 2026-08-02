@@ -8,7 +8,9 @@ import com.winston.ailegaladvisor.modules.user.dto.UserResponse;
 import com.winston.ailegaladvisor.modules.user.entity.User;
 import com.winston.ailegaladvisor.modules.user.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -21,6 +23,7 @@ import java.util.List;
 public class UserService {
 
     private final UserMapper userMapper;
+    private final PasswordEncoder passwordEncoder;
 
     public List<UserResponse> listUsers() {
         return userMapper.selectList(null).stream().map(this::toResponse).toList();
@@ -36,8 +39,12 @@ public class UserService {
         LocalDateTime now = LocalDateTime.now();
         User user = new User();
         user.setUsername(request.getUsername());
-        user.setPassword(request.getPassword());
-        user.setNickname(request.getNickname());
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setNickname(StringUtils.hasText(request.getNickname())
+                ? request.getNickname()
+                : request.getUsername());
+        user.setStatus(1);
+        user.setRole("USER");
         user.setCreatedAt(now);
         user.setUpdatedAt(now);
         userMapper.insert(user);
@@ -49,6 +56,8 @@ public class UserService {
         response.setId(user.getId());
         response.setUsername(user.getUsername());
         response.setNickname(user.getNickname());
+        response.setStatus(user.getStatus());
+        response.setRole(user.getRole());
         response.setCreatedAt(user.getCreatedAt());
         response.setUpdatedAt(user.getUpdatedAt());
         return response;

@@ -1,0 +1,50 @@
+package com.winston.ailegaladvisor.modules.auth.controller;
+
+import com.winston.ailegaladvisor.common.result.Result;
+import com.winston.ailegaladvisor.modules.auth.dto.LoginRequest;
+import com.winston.ailegaladvisor.modules.auth.dto.LoginResponse;
+import com.winston.ailegaladvisor.modules.auth.dto.RegisterRequest;
+import com.winston.ailegaladvisor.modules.auth.service.AuthService;
+import com.winston.ailegaladvisor.modules.user.dto.UserResponse;
+import com.winston.ailegaladvisor.security.LoginUserDetails;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 认证接口。
+ */
+@Tag(name = "认证")
+@RestController
+@RequestMapping("/api/v1/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final AuthService authService;
+
+    @Operation(summary = "注册")
+    @PostMapping("/register")
+    public Result<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
+        return Result.ok(authService.register(request));
+    }
+
+    @Operation(summary = "登录")
+    @PostMapping("/login")
+    public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+        return Result.ok(authService.login(request));
+    }
+
+    @Operation(summary = "当前用户", security = @SecurityRequirement(name = "bearerAuth"))
+    @GetMapping("/me")
+    public Result<UserResponse> me(@AuthenticationPrincipal LoginUserDetails principal) {
+        return Result.ok(authService.currentUser(principal));
+    }
+}

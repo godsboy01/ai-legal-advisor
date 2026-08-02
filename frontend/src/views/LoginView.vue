@@ -1,0 +1,81 @@
+<script setup lang="ts">
+import { reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/stores/user'
+
+const router = useRouter()
+const route = useRoute()
+const userStore = useUserStore()
+const loading = ref(false)
+const form = reactive({
+  username: '',
+  password: '',
+})
+
+const handleLogin = async () => {
+  if (!form.username || !form.password) {
+    ElMessage.warning('请输入用户名和密码')
+    return
+  }
+  loading.value = true
+  try {
+    await userStore.login({
+      username: form.username,
+      password: form.password,
+    })
+    ElMessage.success('登录成功')
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+    await router.replace(redirect)
+  } finally {
+    loading.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="auth-page">
+    <el-card class="auth-card">
+      <template #header>
+        <div class="title">登录 · AiLegalAdvisor</div>
+      </template>
+      <el-form label-width="72px" @submit.prevent>
+        <el-form-item label="用户名">
+          <el-input v-model="form.username" placeholder="请输入用户名" />
+        </el-form-item>
+        <el-form-item label="密码">
+          <el-input
+            v-model="form.password"
+            type="password"
+            show-password
+            placeholder="请输入密码"
+            @keyup.enter="handleLogin"
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="loading" @click="handleLogin">登录</el-button>
+          <el-button link type="primary" @click="router.push('/register')">去注册</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+  </div>
+</template>
+
+<style scoped>
+.auth-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: linear-gradient(160deg, #eef3f8 0%, #f7f5f0 100%);
+}
+
+.auth-card {
+  width: min(420px, 100%);
+}
+
+.title {
+  font-size: 18px;
+  font-weight: 600;
+}
+</style>

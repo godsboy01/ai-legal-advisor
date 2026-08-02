@@ -5,6 +5,7 @@ import com.winston.ailegaladvisor.modules.user.dto.UserCreateRequest;
 import com.winston.ailegaladvisor.modules.user.dto.UserResponse;
 import com.winston.ailegaladvisor.modules.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,7 @@ import java.util.List;
  * 用户接口（脚手架联调）。
  */
 @Tag(name = "用户")
+@SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api/users")
 @RequiredArgsConstructor

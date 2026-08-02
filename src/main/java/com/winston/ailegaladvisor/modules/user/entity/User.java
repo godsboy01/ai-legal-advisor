@@ -24,6 +24,11 @@ public class User {
 
     private String nickname;
 
+    /** 1 启用，0 禁用 */
+    private Integer status;
+
+    private String role;
+
     @TableField("created_at")
     private LocalDateTime createdAt;
 

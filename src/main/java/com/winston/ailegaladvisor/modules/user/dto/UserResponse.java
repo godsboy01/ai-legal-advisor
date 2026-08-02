@@ -13,6 +13,8 @@ public class UserResponse {
     private Long id;
     private String username;
     private String nickname;
+    private Integer status;
+    private String role;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { createUser, fetchUsers, type UserItem } from '@/api/user'
+import { useUserStore } from '@/stores/user'
 
+const router = useRouter()
+const userStore = useUserStore()
 const loading = ref(false)
 const users = ref<UserItem[]>([])
 const form = reactive({
@@ -37,7 +41,14 @@ const handleCreate = async () => {
   await loadUsers()
 }
 
+const handleLogout = async () => {
+  userStore.logout()
+  ElMessage.success('已退出登录')
+  await router.push('/login')
+}
+
 onMounted(() => {
+  void userStore.loadProfile().catch(() => undefined)
   void loadUsers()
 })
 </script>
@@ -45,8 +56,11 @@ onMounted(() => {
 <template>
   <div class="page">
     <header class="header">
-      <h1>AiLegalAdvisor</h1>
-      <p>脚手架联调页：验证 axios 代理与统一响应</p>
+      <div>
+        <h1>AiLegalAdvisor</h1>
+        <p>已登录：{{ userStore.displayName || '未知用户' }} · 可管理测试用户</p>
+      </div>
+      <el-button @click="handleLogout">退出登录</el-button>
     </header>
 
     <el-card class="card">
@@ -74,6 +88,7 @@ onMounted(() => {
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="username" label="用户名" />
         <el-table-column prop="nickname" label="昵称" />
+        <el-table-column prop="role" label="角色" width="100" />
         <el-table-column prop="createdAt" label="创建时间" min-width="160" />
       </el-table>
     </el-card>
@@ -88,6 +103,10 @@ onMounted(() => {
 }
 
 .header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 24px;
 }
 
