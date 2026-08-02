@@ -92,6 +92,13 @@ export DEEPSEEK_API_KEY=sk-xxx
 .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
 ```
 
-## 九、下一步
+## 九、流式输出体验要点
+
+- 后端：`delta` 用 `TEXT_PLAIN` 推送；响应头关闭缓冲（`X-Accel-Buffering: no`）  
+- 前端：`fetch` + `ReadableStream` 解析 SSE；`streamingContent` 独立渲染打字机效果  
+- Vite 代理需 `timeout/proxyTimeout: 0`，否则 SSE 会被缓冲成“一次性出字”  
+- 发送中不要因 `activeSessionId` 变化触发 `loadMessages`，否则会冲掉流式气泡  
+
+## 十、下一步
 
 - **Iter-4**：材料上传。见 [05 系统迭代计划](./05系统迭代计划.md)。

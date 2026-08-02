@@ -15,6 +15,7 @@ import com.winston.ailegaladvisor.modules.chat.mapper.ChatMessageMapper;
 import com.winston.ailegaladvisor.modules.chat.mapper.ChatSessionMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -110,9 +111,15 @@ public class ChatService {
             StringBuilder full = new StringBuilder();
             try {
                 llmClient.streamChat(prompt, delta -> {
+                    if (delta == null || delta.isEmpty()) {
+                        return;
+                    }
                     full.append(delta);
                     try {
-                        emitter.send(SseEmitter.event().name("delta").data(delta));
+                        // 纯文本增量，避免 JSON 序列化带来的额外引号/延迟
+                        emitter.send(SseEmitter.event()
+                                .name("delta")
+                                .data(delta, MediaType.TEXT_PLAIN));
                     } catch (IOException e) {
                         throw new IllegalStateException("SSE 推送失败", e);
                     }
@@ -120,7 +127,8 @@ public class ChatService {
                 ChatMessage assistant = saveAssistantMessage(sessionId, full.toString(), "SUCCESS");
                 emitter.send(SseEmitter.event()
                         .name("done")
-                        .data("{\"messageId\":" + assistant.getId() + ",\"status\":\"SUCCESS\"}"));
+                        .data("{\"messageId\":" + assistant.getId() + ",\"status\":\"SUCCESS\"}",
+                                MediaType.APPLICATION_JSON));
                 emitter.complete();
             } catch (Exception ex) {
                 log.error("流式调用 LLM 失败 sessionId={}", sessionId, ex);
@@ -130,7 +138,8 @@ public class ChatService {
                     emitter.send(SseEmitter.event()
                             .name("error")
                             .data("{\"messageId\":" + failed.getId() + ",\"message\":\""
-                                    + sanitizeJson(ex.getMessage()) + "\"}"));
+                                    + sanitizeJson(ex.getMessage()) + "\"}",
+                                    MediaType.APPLICATION_JSON));
                 } catch (Exception ignored) {
                     // ignore secondary send failure
                 }

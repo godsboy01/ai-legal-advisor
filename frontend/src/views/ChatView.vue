@@ -38,10 +38,20 @@ const input = ref('')
 const loadingSessions = ref(false)
 const loadingMessages = ref(false)
 const sending = ref(false)
+const streamingAssistantId = ref<number | null>(null)
+/** 流式正文单独持有，避免被 loadMessages / 列表替换冲掉 */
+const streamingContent = ref('')
 const messagePanel = ref<HTMLElement | null>(null)
 const sidebarCollapsed = ref(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1')
 
-const showEmptyState = computed(() => !activeSessionId.value || messages.value.length === 0)
+const showEmptyState = computed(() => messages.value.length === 0 && !sending.value)
+
+const assistantDisplayContent = (msg: ChatMessage) => {
+  if (msg.id === streamingAssistantId.value) {
+    return streamingContent.value || '思考中…'
+  }
+  return msg.content || ''
+}
 
 const toggleSidebar = () => {
   sidebarCollapsed.value = !sidebarCollapsed.value
@@ -150,37 +160,69 @@ const handleSend = async () => {
     content,
     status: 'SUCCESS',
   }
+  const assistantId = Date.now() + 1
   const assistantMsg: ChatMessage = {
-    id: Date.now() + 1,
+    id: assistantId,
     sessionId,
     role: 'assistant',
     content: '',
     status: 'SUCCESS',
   }
   messages.value.push(userMsg, assistantMsg)
+  streamingAssistantId.value = assistantId
+  streamingContent.value = ''
   input.value = ''
   await scrollToBottom()
 
   try {
     await streamMessage(sessionId, content, {
       onDelta: (delta) => {
-        assistantMsg.content += delta
+        streamingContent.value += delta
+        // 同步写回列表，便于流结束后本地仍保留完整内容
+        const index = messages.value.findIndex((item) => item.id === assistantId)
+        if (index >= 0) {
+          messages.value[index].content = streamingContent.value
+        }
         void scrollToBottom()
       },
       onError: () => {
-        assistantMsg.status = 'FAILED'
+        const index = messages.value.findIndex((item) => item.id === assistantId)
+        if (index >= 0) {
+          messages.value[index].status = 'FAILED'
+        }
       },
     })
     await loadSessions()
   } catch (error) {
-    assistantMsg.status = 'FAILED'
-    if (!assistantMsg.content) {
-      assistantMsg.content = error instanceof Error ? error.message : '发送失败'
+    const index = messages.value.findIndex((item) => item.id === assistantId)
+    if (index >= 0) {
+      messages.value[index].status = 'FAILED'
+      if (!messages.value[index].content) {
+        messages.value[index].content =
+          error instanceof Error ? error.message : '发送失败'
+      }
     }
     ElMessage.error('回复生成失败')
   } finally {
+    const finalContent = streamingContent.value
+    streamingAssistantId.value = null
+    streamingContent.value = ''
     sending.value = false
-    await loadMessages(sessionId)
+    // 先保留本地流式结果，再静默对齐服务端（不展示 loading，避免闪屏）
+    try {
+      const latest = await fetchMessages(sessionId)
+      if (latest.length) {
+        messages.value = latest
+      } else if (finalContent) {
+        const index = messages.value.findIndex((item) => item.id === assistantId)
+        if (index >= 0) {
+          messages.value[index].content = finalContent
+        }
+      }
+      await scrollToBottom()
+    } catch {
+      // 同步失败不影响已展示的流式内容
+    }
   }
 }
 
@@ -190,6 +232,8 @@ const handleLogout = async () => {
 }
 
 watch(activeSessionId, (id) => {
+  // 发送中会 createSession 并写入 activeSessionId，此时不能 loadMessages，否则冲掉流式气泡
+  if (sending.value) return
   if (id != null) {
     void loadMessages(id)
   } else {
@@ -280,14 +324,23 @@ onMounted(async () => {
             v-for="msg in messages"
             :key="msg.id"
             class="bubble"
-            :class="[msg.role, { failed: msg.status === 'FAILED' }]"
+            :class="[
+              msg.role,
+              {
+                failed: msg.status === 'FAILED',
+                streaming: msg.id === streamingAssistantId,
+              },
+            ]"
           >
             <div class="role">{{ msg.role === 'user' ? '我' : '顾问' }}</div>
-            <div
-              v-if="msg.role === 'assistant'"
-              class="content md"
-              v-html="renderMarkdown(msg.content || (sending ? '思考中…' : ''))"
-            />
+            <template v-if="msg.role === 'assistant'">
+              <div class="content md" v-html="renderMarkdown(assistantDisplayContent(msg))" />
+              <span
+                v-if="msg.id === streamingAssistantId"
+                class="stream-cursor"
+                aria-hidden="true"
+              />
+            </template>
             <div v-else class="content">{{ msg.content }}</div>
           </div>
         </section>
@@ -595,6 +648,26 @@ onMounted(async () => {
 
 .bubble.failed {
   border-color: #f5a3a3;
+}
+
+.bubble.streaming .content.md {
+  display: inline;
+}
+
+.stream-cursor {
+  display: inline-block;
+  width: 8px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: #4f6ef7;
+  animation: stream-blink 0.9s steps(1) infinite;
+}
+
+@keyframes stream-blink {
+  50% {
+    opacity: 0;
+  }
 }
 
 .role {

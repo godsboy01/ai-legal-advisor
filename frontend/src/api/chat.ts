@@ -50,8 +50,26 @@ function readPersistedToken(): string {
   }
 }
 
+function unwrapSseData(raw: string): string {
+  const data = raw.trim()
+  if (!data) return ''
+  // Spring 默认可能把字符串写成 JSON："你好"
+  if (
+    (data.startsWith('"') && data.endsWith('"')) ||
+    (data.startsWith("'") && data.endsWith("'"))
+  ) {
+    try {
+      const parsed = JSON.parse(data)
+      if (typeof parsed === 'string') return parsed
+    } catch {
+      // ignore
+    }
+  }
+  return data
+}
+
 /**
- * SSE 流式发送；通过回调追加增量文本。
+ * SSE 流式发送；通过回调追加增量文本，便于前端打字机渲染。
  */
 export async function streamMessage(
   sessionId: number,
@@ -66,6 +84,7 @@ export async function streamMessage(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
       Authorization: `Bearer ${readPersistedToken()}`,
     },
     body: JSON.stringify({ content }),
@@ -79,42 +98,53 @@ export async function streamMessage(
   const reader = response.body.getReader()
   const decoder = new TextDecoder('utf-8')
   let buffer = ''
+  let finished = false
+
+  const consumeBlock = (chunk: string) => {
+    const lines = chunk.split('\n')
+    let event = 'message'
+    const dataLines: string[] = []
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        event = line.slice(6).trim()
+      } else if (line.startsWith('data:')) {
+        // SSE 规范：data 后可有一个可选空格
+        dataLines.push(line.slice(5).replace(/^ /, ''))
+      }
+    }
+    const data = dataLines.join('\n')
+    if (!data && event !== 'done') return
+
+    if (event === 'delta') {
+      const text = unwrapSseData(data)
+      if (text) handlers.onDelta(text)
+    } else if (event === 'done') {
+      finished = true
+      handlers.onDone?.()
+    } else if (event === 'error') {
+      finished = true
+      handlers.onError?.(data)
+    }
+  }
 
   while (true) {
     const { done, value } = await reader.read()
     if (done) break
     buffer += decoder.decode(value, { stream: true })
 
+    // 兼容 \n\n 与 \r\n\r\n 分隔
+    buffer = buffer.replace(/\r\n/g, '\n')
     const chunks = buffer.split('\n\n')
     buffer = chunks.pop() || ''
-
     for (const chunk of chunks) {
-      const lines = chunk.split('\n')
-      let event = 'message'
-      const dataLines: string[] = []
-      for (const line of lines) {
-        if (line.startsWith('event:')) {
-          event = line.slice(6).trim()
-        } else if (line.startsWith('data:')) {
-          dataLines.push(line.slice(5).trim())
-        }
-      }
-      const data = dataLines.join('\n')
-      if (!data) continue
-      if (event === 'delta') {
-        let text: unknown = data
-        try {
-          text = JSON.parse(data)
-        } catch {
-          // 非 JSON 时按纯文本增量处理
-        }
-        handlers.onDelta(typeof text === 'string' ? text : data)
-      } else if (event === 'done') {
-        handlers.onDone?.()
-      } else if (event === 'error') {
-        handlers.onError?.(data)
-      }
+      if (chunk.trim()) consumeBlock(chunk)
     }
   }
-  handlers.onDone?.()
+
+  if (buffer.trim()) {
+    consumeBlock(buffer)
+  }
+  if (!finished) {
+    handlers.onDone?.()
+  }
 }
