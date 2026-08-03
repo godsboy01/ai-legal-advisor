@@ -1,11 +1,14 @@
 package com.winston.ailegaladvisor.security;
 
+import com.winston.ailegaladvisor.common.mdc.MdcKeys;
+import com.winston.ailegaladvisor.common.mdc.MdcUtils;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -18,6 +21,8 @@ import java.io.IOException;
 
 /**
  * 从 Authorization Bearer 中解析 JWT 并写入安全上下文。
+ * <p>
+ * 【学习·波次 C】认证成功后写入 MDC userId，便于日志按用户检索。
  */
 @Component
 @RequiredArgsConstructor
@@ -44,10 +49,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                         principal, null, principal.getAuthorities());
                         authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                         SecurityContextHolder.getContext().setAuthentication(authentication);
+                        MdcUtils.putUserId(principal.getId());
                     }
                 }
             } catch (JwtException | IllegalArgumentException | org.springframework.security.core.userdetails.UsernameNotFoundException ignored) {
                 SecurityContextHolder.clearContext();
+                MDC.remove(MdcKeys.USER_ID);
             }
         }
         filterChain.doFilter(request, response);

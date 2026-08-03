@@ -20,6 +20,7 @@ import {
   fetchSessions,
   StreamAbortedError,
   StreamConflictError,
+  StreamRateLimitError,
   streamMessage,
   type ChatMessage,
   type ChatSession,
@@ -250,6 +251,13 @@ const handleSend = async () => {
   } catch (error) {
     const index = messages.value.findIndex((item) => item.id === assistantId)
     if (error instanceof StreamConflictError) {
+      if (index >= 0) {
+        messages.value.splice(index, 1)
+        const userIndex = messages.value.findIndex((item) => item.id === userMsg.id)
+        if (userIndex >= 0) messages.value.splice(userIndex, 1)
+      }
+      ElMessage.warning(error.message)
+    } else if (error instanceof StreamRateLimitError) {
       if (index >= 0) {
         messages.value.splice(index, 1)
         const userIndex = messages.value.findIndex((item) => item.id === userMsg.id)

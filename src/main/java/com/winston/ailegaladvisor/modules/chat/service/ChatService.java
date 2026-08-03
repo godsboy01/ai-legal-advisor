@@ -2,9 +2,11 @@ package com.winston.ailegaladvisor.modules.chat.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.winston.ailegaladvisor.common.exception.BusinessException;
+import com.winston.ailegaladvisor.common.mdc.MdcUtils;
 import com.winston.ailegaladvisor.common.result.ResultCode;
 import com.winston.ailegaladvisor.integration.llm.LlmClient;
 import com.winston.ailegaladvisor.integration.llm.LlmMessage;
+import com.winston.ailegaladvisor.integration.llm.LlmProperties;
 import com.winston.ailegaladvisor.integration.llm.StreamCancelledException;
 import com.winston.ailegaladvisor.modules.chat.dto.MessageResponse;
 import com.winston.ailegaladvisor.modules.chat.dto.SendMessageRequest;
@@ -14,6 +16,7 @@ import com.winston.ailegaladvisor.modules.chat.entity.ChatMessage;
 import com.winston.ailegaladvisor.modules.chat.entity.ChatSession;
 import com.winston.ailegaladvisor.modules.chat.mapper.ChatMessageMapper;
 import com.winston.ailegaladvisor.modules.chat.mapper.ChatSessionMapper;
+import com.winston.ailegaladvisor.modules.chat.support.SessionPromptAssembler;
 import com.winston.ailegaladvisor.modules.chat.support.StreamGenerationGuard;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -24,7 +27,6 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -34,8 +36,8 @@ import java.util.concurrent.RejectedExecutionException;
  *
  * 【学习·一轮流式问答在这里编排】
  * 1. StreamGenerationGuard.tryBegin —— 同会话互斥
- * 2. 用户消息先落库（历史真相在 DB）
- * 3. buildPrompt 拉最近 SUCCESS 消息拼上下文
+ * 2. 校验用户输入长度（maxUserChars）→ 用户消息先落库
+ * 3. SessionPromptAssembler —— MessageWindow + 字符预算拼上下文
  * 4. chatStreamExecutor 异步跑 LLM，主线程立刻返回 SseEmitter
  * 5. 每段 token → emitter.send(event:delta)
  * 6. 结束 → 助手消息落库 SUCCESS/CANCELLED/FAILED → event:done
@@ -44,24 +46,28 @@ import java.util.concurrent.RejectedExecutionException;
 @Service
 public class ChatService {
 
-    private static final int HISTORY_LIMIT = 20;
-
     private final ChatSessionMapper chatSessionMapper;
     private final ChatMessageMapper chatMessageMapper;
     private final LlmClient llmClient;
+    private final LlmProperties llmProperties;
     private final StreamGenerationGuard streamGenerationGuard;
+    private final SessionPromptAssembler sessionPromptAssembler;
     private final Executor chatStreamExecutor;
 
     public ChatService(
             ChatSessionMapper chatSessionMapper,
             ChatMessageMapper chatMessageMapper,
             LlmClient llmClient,
+            LlmProperties llmProperties,
             StreamGenerationGuard streamGenerationGuard,
+            SessionPromptAssembler sessionPromptAssembler,
             @Qualifier("chatStreamExecutor") Executor chatStreamExecutor) {
         this.chatSessionMapper = chatSessionMapper;
         this.chatMessageMapper = chatMessageMapper;
         this.llmClient = llmClient;
+        this.llmProperties = llmProperties;
         this.streamGenerationGuard = streamGenerationGuard;
+        this.sessionPromptAssembler = sessionPromptAssembler;
         this.chatStreamExecutor = chatStreamExecutor;
     }
 
@@ -107,13 +113,16 @@ public class ChatService {
     }
 
     public MessageResponse sendMessage(Long userId, Long sessionId, SendMessageRequest request) {
+        MdcUtils.putSessionId(sessionId);
         ChatSession session = requireOwnedSession(userId, sessionId);
+        String content = requireValidUserContent(request.getContent());
         if (!streamGenerationGuard.tryBegin(sessionId)) {
             throw new BusinessException(ResultCode.CONFLICT.getCode(), "当前会话正在生成回复，请稍候");
         }
         try {
-            saveUserMessage(session, request.getContent());
-            List<LlmMessage> prompt = buildPrompt(sessionId);
+            saveUserMessage(session, content);
+            List<LlmMessage> prompt = sessionPromptAssembler.assemble(sessionId);
+            log.debug("同步调用 LLM sessionId={} promptMessages={}", sessionId, prompt.size());
             String answer = llmClient.chat(prompt);
             if (!StringUtils.hasText(answer)) {
                 answer = "暂时没有生成有效回复，请稍后重试。";
@@ -135,15 +144,18 @@ public class ChatService {
      * 真正「边生成边推」在 runStreamTask。
      */
     public SseEmitter streamMessage(Long userId, Long sessionId, SendMessageRequest request) {
+        MdcUtils.putSessionId(sessionId);
         requireOwnedSession(userId, sessionId);
+        String content = requireValidUserContent(request.getContent());
         // 【学习】同会话互斥：第二个请求直接 409，避免两条流抢同一会话
         if (!streamGenerationGuard.tryBegin(sessionId)) {
             throw new BusinessException(ResultCode.CONFLICT.getCode(), "当前会话正在生成回复，请稍候");
         }
 
         ChatSession session = requireOwnedSession(userId, sessionId);
-        saveUserMessage(session, request.getContent());
-        List<LlmMessage> prompt = buildPrompt(sessionId);
+        saveUserMessage(session, content);
+        List<LlmMessage> prompt = sessionPromptAssembler.assemble(sessionId);
+        log.debug("流式调用 LLM sessionId={} promptMessages={}", sessionId, prompt.size());
 
         SseEmitter emitter = new SseEmitter(5 * 60_000L);
         // 连接结束/超时/错误时标记取消，让 LLM 回调尽快停发
@@ -155,8 +167,8 @@ public class ChatService {
         emitter.onError(ex -> streamGenerationGuard.requestCancel(sessionId));
 
         try {
-            // 【学习】业务线程池执行，不要占满 Tomcat 工作线程
-            chatStreamExecutor.execute(() -> runStreamTask(sessionId, prompt, emitter));
+            // 【学习·波次 C】异步线程拷贝 MDC，日志仍带 traceId/userId/sessionId
+            chatStreamExecutor.execute(MdcUtils.wrap(() -> runStreamTask(sessionId, prompt, emitter)));
         } catch (RejectedExecutionException ex) {
             streamGenerationGuard.end(sessionId);
             throw new BusinessException(ResultCode.INTERNAL_ERROR.getCode(), "系统繁忙，请稍后重试");
@@ -279,6 +291,22 @@ public class ChatService {
         chatSessionMapper.updateById(session);
     }
 
+    /**
+     * 【学习·波次 B】单条用户输入硬上限，避免一次塞爆上下文 / 费用。
+     */
+    private String requireValidUserContent(String content) {
+        if (!StringUtils.hasText(content)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST.getCode(), "消息内容不能为空");
+        }
+        String trimmed = content.trim();
+        int max = Math.max(1, llmProperties.getMaxUserChars());
+        if (trimmed.length() > max) {
+            throw new BusinessException(ResultCode.BAD_REQUEST.getCode(),
+                    "消息过长，最多 " + max + " 个字符");
+        }
+        return trimmed;
+    }
+
     private ChatMessage saveAssistantMessage(Long sessionId, String content, String status) {
         ChatMessage message = new ChatMessage();
         message.setSessionId(sessionId);
@@ -294,22 +322,6 @@ public class ChatService {
             chatSessionMapper.updateById(session);
         }
         return message;
-    }
-
-    private List<LlmMessage> buildPrompt(Long sessionId) {
-        List<ChatMessage> history = chatMessageMapper.selectList(new LambdaQueryWrapper<ChatMessage>()
-                .eq(ChatMessage::getSessionId, sessionId)
-                .eq(ChatMessage::getStatus, "SUCCESS")
-                .orderByDesc(ChatMessage::getId)
-                .last("LIMIT " + HISTORY_LIMIT));
-        List<LlmMessage> prompt = new ArrayList<>();
-        for (int i = history.size() - 1; i >= 0; i--) {
-            ChatMessage item = history.get(i);
-            if ("user".equals(item.getRole()) || "assistant".equals(item.getRole())) {
-                prompt.add(new LlmMessage(item.getRole(), item.getContent()));
-            }
-        }
-        return prompt;
     }
 
     private ChatSession requireOwnedSession(Long userId, Long sessionId) {

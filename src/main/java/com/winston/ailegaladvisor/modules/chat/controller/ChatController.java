@@ -1,5 +1,8 @@
 package com.winston.ailegaladvisor.modules.chat.controller;
 
+import com.winston.ailegaladvisor.common.mdc.MdcKeys;
+import com.winston.ailegaladvisor.common.mdc.MdcUtils;
+import com.winston.ailegaladvisor.common.ratelimit.RateLimitService;
 import com.winston.ailegaladvisor.common.result.Result;
 import com.winston.ailegaladvisor.common.security.SecurityUtils;
 import com.winston.ailegaladvisor.modules.chat.dto.MessageResponse;
@@ -15,6 +18,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.MDC;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,6 +47,7 @@ import java.util.List;
 public class ChatController {
 
     private final ChatService chatService;
+    private final RateLimitService rateLimitService;
 
     @OpLog(module = "咨询会话", action = "会话列表", recordParams = false)
     @Operation(summary = "会话列表")
@@ -85,7 +90,14 @@ public class ChatController {
             @PathVariable("id") Long id,
             @Valid @RequestBody SendMessageRequest request) {
         LoginUserDetails user = SecurityUtils.requireLoginUser();
-        return Result.ok(chatService.sendMessage(user.getId(), id, request));
+        // 【学习·波次 C】发送也计入用户分钟配额，防刷
+        rateLimitService.checkStreamAllowed(user.getId());
+        MdcUtils.putSessionId(id);
+        try {
+            return Result.ok(chatService.sendMessage(user.getId(), id, request));
+        } finally {
+            MDC.remove(MdcKeys.SESSION_ID);
+        }
     }
 
     @OpLog(module = "咨询会话", action = "流式发送消息")
@@ -100,6 +112,9 @@ public class ChatController {
         response.setHeader("X-Accel-Buffering", "no");
         response.setHeader("Connection", "keep-alive");
         LoginUserDetails user = SecurityUtils.requireLoginUser();
+        // 【学习·波次 C】用户级滑动窗口限流，超限 429
+        rateLimitService.checkStreamAllowed(user.getId());
+        MdcUtils.putSessionId(id);
         return chatService.streamMessage(user.getId(), id, request);
     }
 
@@ -111,7 +126,12 @@ public class ChatController {
     @PostMapping("/{id}/messages/cancel")
     public Result<Void> cancelStream(@PathVariable("id") Long id) {
         LoginUserDetails user = SecurityUtils.requireLoginUser();
-        chatService.cancelStream(user.getId(), id);
-        return Result.ok();
+        MdcUtils.putSessionId(id);
+        try {
+            chatService.cancelStream(user.getId(), id);
+            return Result.ok();
+        } finally {
+            MDC.remove(MdcKeys.SESSION_ID);
+        }
     }
 }

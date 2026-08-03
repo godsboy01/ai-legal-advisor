@@ -1,8 +1,10 @@
 package com.winston.ailegaladvisor.modules.oplog.aspect;
 
 import cn.hutool.json.JSONUtil;
+import com.winston.ailegaladvisor.common.mdc.MdcKeys;
 import com.winston.ailegaladvisor.modules.auth.dto.LoginRequest;
 import com.winston.ailegaladvisor.modules.auth.dto.RegisterRequest;
+import com.winston.ailegaladvisor.modules.chat.dto.SendMessageRequest;
 import com.winston.ailegaladvisor.modules.oplog.annotation.OpLog;
 import com.winston.ailegaladvisor.modules.oplog.entity.OperationLog;
 import com.winston.ailegaladvisor.modules.oplog.service.OperationLogService;
@@ -13,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
+import org.slf4j.MDC;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -23,11 +26,15 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
  * 操作日志切面：记录标注了 {@link OpLog} 的接口调用。
+ * <p>
+ * 【学习·波次 C】对话 content 只存前 200 字摘要；params 附带 traceId 便于与应用日志串联。
  */
 @Slf4j
 @Aspect
@@ -36,6 +43,7 @@ import java.util.regex.Pattern;
 public class OpLogAspect {
 
     private static final int MAX_PARAM_LEN = 2000;
+    private static final int CONTENT_SUMMARY_LEN = 200;
     private static final Pattern PASSWORD_PATTERN =
             Pattern.compile("(?i)(\"password\"\\s*:\\s*\")([^\"]*)(\")");
 
@@ -52,6 +60,11 @@ public class OpLogAspect {
         fillUserMeta(record, joinPoint.getArgs());
         if (opLog.recordParams()) {
             record.setRequestParams(truncate(maskSensitive(serializeArgs(joinPoint.getArgs()))));
+        } else {
+            String traceId = MDC.get(MdcKeys.TRACE_ID);
+            if (traceId != null) {
+                record.setRequestParams("traceId=" + traceId);
+            }
         }
 
         try {
@@ -115,7 +128,7 @@ public class OpLogAspect {
 
     private String serializeArgs(Object[] args) {
         if (args == null || args.length == 0) {
-            return null;
+            return withTraceId(null);
         }
         List<Object> printable = new ArrayList<>();
         for (Object arg : args) {
@@ -125,18 +138,51 @@ public class OpLogAspect {
                     || arg instanceof LoginUserDetails) {
                 continue;
             }
+            // 【学习·波次 C】对话正文只落摘要，避免完整咨询内容进操作日志
+            if (arg instanceof SendMessageRequest sendMessageRequest) {
+                Map<String, Object> summary = new LinkedHashMap<>();
+                summary.put("content", summarizeContent(sendMessageRequest.getContent()));
+                printable.add(summary);
+                continue;
+            }
             printable.add(arg);
         }
         if (printable.isEmpty()) {
-            return null;
+            return withTraceId(null);
         }
         try {
-            return printable.size() == 1
+            String json = printable.size() == 1
                     ? JSONUtil.toJsonStr(printable.get(0))
                     : JSONUtil.toJsonStr(printable);
+            return withTraceId(json);
         } catch (Exception ex) {
-            return String.valueOf(printable);
+            return withTraceId(String.valueOf(printable));
         }
+    }
+
+    private String withTraceId(String json) {
+        String traceId = MDC.get(MdcKeys.TRACE_ID);
+        if (traceId == null || traceId.isBlank()) {
+            return json;
+        }
+        if (json == null || json.isBlank()) {
+            return "{\"traceId\":\"" + traceId + "\"}";
+        }
+        if (json.startsWith("{") && json.endsWith("}")) {
+            return "{\"traceId\":\"" + traceId + "\"," + json.substring(1);
+        }
+        return "{\"traceId\":\"" + traceId + "\",\"payload\":" + json + "}";
+    }
+
+    private String summarizeContent(String content) {
+        if (content == null) {
+            return null;
+        }
+        String trimmed = content.trim();
+        if (trimmed.length() <= CONTENT_SUMMARY_LEN) {
+            return trimmed;
+        }
+        return trimmed.substring(0, CONTENT_SUMMARY_LEN) + "...";
     }
 
     private String maskSensitive(String json) {

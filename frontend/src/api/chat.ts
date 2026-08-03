@@ -96,6 +96,14 @@ export class StreamConflictError extends Error {
   }
 }
 
+/** 【学习·波次 C】用户分钟配额用尽时后端返回 429 */
+export class StreamRateLimitError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'StreamRateLimitError'
+  }
+}
+
 /** 用户点停止 / AbortController.abort() */
 export class StreamAbortedError extends Error {
   constructor() {
@@ -141,6 +149,15 @@ export async function streamMessage(
       } catch (e) {
         if (e instanceof StreamConflictError) throw e
         throw new StreamConflictError('当前会话正在生成回复，请稍候')
+      }
+    }
+    if (response.status === 429) {
+      try {
+        const json = JSON.parse(text) as { message?: string }
+        throw new StreamRateLimitError(json.message || '请求过于频繁，请稍后再试')
+      } catch (e) {
+        if (e instanceof StreamRateLimitError) throw e
+        throw new StreamRateLimitError('请求过于频繁，请稍后再试')
       }
     }
     throw new Error(text || `流式请求失败(${response.status})`)

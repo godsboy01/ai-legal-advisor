@@ -4,16 +4,11 @@ import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
-import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
-import dev.langchain4j.model.openai.OpenAiChatModel;
-import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -28,21 +23,23 @@ import java.util.function.Consumer;
  * <p>
  * 【学习】DeepSeek 走 OpenAI 兼容协议；流式时 onPartialResponse 每来一段文本就回调 onDelta，
  * 上层 ChatService 再把它塞进 SseEmitter。cancelled 为 true 时尽快结束 latch，不再转发增量。
+ * <p>
+ * 【学习·波次 B】Model 来自 {@link LlmModelBeans} 单例，不再每次请求 builder。
  */
 @Slf4j
 @Component
 public class LangChain4jLlmClient implements LlmClient {
 
-    private final LlmProperties llmProperties;
+    private final LlmModelBeans llmModelBeans;
 
-    public LangChain4jLlmClient(LlmProperties llmProperties) {
-        this.llmProperties = llmProperties;
+    public LangChain4jLlmClient(LlmModelBeans llmModelBeans) {
+        this.llmModelBeans = llmModelBeans;
     }
 
     @Override
     public String chat(List<LlmMessage> messages) {
         try {
-            ChatResponse response = chatModel().chat(toChatMessages(messages));
+            ChatResponse response = requireModels().chatModel().chat(toChatMessages(messages));
             if (response == null || response.aiMessage() == null) {
                 return "";
             }
@@ -68,7 +65,7 @@ public class LangChain4jLlmClient implements LlmClient {
             }
         };
 
-        streamingChatModel().chat(toChatMessages(messages), new StreamingChatResponseHandler() {
+        requireModels().streamingChatModel().chat(toChatMessages(messages), new StreamingChatResponseHandler() {
             @Override
             public void onPartialResponse(String partialResponse) {
                 // 【学习】取消检查：停推增量（底层 HTTP 未必瞬时硬断，但业务侧已停）
@@ -118,22 +115,11 @@ public class LangChain4jLlmClient implements LlmClient {
         }
     }
 
-    private ChatModel chatModel() {
-        return OpenAiChatModel.builder()
-                .apiKey(llmProperties.getApiKey())
-                .baseUrl(normalizeBaseUrl(llmProperties.getBaseUrl()))
-                .modelName(llmProperties.getModel())
-                .timeout(Duration.ofMinutes(5))
-                .build();
-    }
-
-    private StreamingChatModel streamingChatModel() {
-        return OpenAiStreamingChatModel.builder()
-                .apiKey(llmProperties.getApiKey())
-                .baseUrl(normalizeBaseUrl(llmProperties.getBaseUrl()))
-                .modelName(llmProperties.getModel())
-                .timeout(Duration.ofMinutes(5))
-                .build();
+    private LlmModelBeans requireModels() {
+        if (!llmModelBeans.available()) {
+            throw new IllegalStateException("真实 LLM 模型未初始化（缺少 api-key）");
+        }
+        return llmModelBeans;
     }
 
     private List<ChatMessage> toChatMessages(List<LlmMessage> messages) {
@@ -148,19 +134,5 @@ public class LangChain4jLlmClient implements LlmClient {
             }
         }
         return result;
-    }
-
-    /**
-     * LangChain4j OpenAI 客户端要求 baseUrl 指向 /v1 根路径。
-     */
-    private String normalizeBaseUrl(String baseUrl) {
-        String base = baseUrl == null ? "" : baseUrl.trim();
-        if (base.endsWith("/")) {
-            base = base.substring(0, base.length() - 1);
-        }
-        if (!base.endsWith("/v1")) {
-            base = base + "/v1";
-        }
-        return base;
     }
 }

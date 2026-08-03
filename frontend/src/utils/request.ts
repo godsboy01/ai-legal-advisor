@@ -60,6 +60,8 @@ request.interceptors.response.use(
       error.response?.data?.message || error.message || '网络异常，请稍后重试'
     if (status === 401) {
       void handleUnauthorized()
+    } else if (status === 429) {
+      ElMessage.warning(message || '请求过于频繁，请稍后再试')
     } else {
       ElMessage.error(message)
     }

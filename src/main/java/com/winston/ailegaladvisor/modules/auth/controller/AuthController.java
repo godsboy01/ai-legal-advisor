@@ -1,5 +1,6 @@
 package com.winston.ailegaladvisor.modules.auth.controller;
 
+import com.winston.ailegaladvisor.common.ratelimit.RateLimitService;
 import com.winston.ailegaladvisor.common.result.Result;
 import com.winston.ailegaladvisor.modules.auth.dto.LoginRequest;
 import com.winston.ailegaladvisor.modules.auth.dto.LoginResponse;
@@ -30,11 +31,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final RateLimitService rateLimitService;
 
     @OpLog(module = "认证", action = "注册")
     @Operation(summary = "注册")
     @PostMapping("/register")
     public Result<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
+        // 【学习·波次 C】按 IP 限流，降低撞库/刷注册风险
+        rateLimitService.checkAuthAllowed();
         return Result.ok(authService.register(request));
     }
 
@@ -42,6 +46,7 @@ public class AuthController {
     @Operation(summary = "登录")
     @PostMapping("/login")
     public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+        rateLimitService.checkAuthAllowed();
         return Result.ok(authService.login(request));
     }
 

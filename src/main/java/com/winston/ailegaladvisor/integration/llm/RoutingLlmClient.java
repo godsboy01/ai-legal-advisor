@@ -16,6 +16,8 @@ import java.util.function.Consumer;
  * <p>
  * 【学习】ChatService 只依赖 LlmClient；本类是 @Primary，有 api-key 走真模型，否则 Mock 伪流式，
  * 方便本地无 Key 也能联调打字机 UI。
+ * <p>
+ * 【学习·波次 B】真模型是否可用还取决于 {@link LlmModelBeans#available()}（启动时单例初始化）。
  */
 @Slf4j
 @Primary
@@ -37,7 +39,7 @@ public class RoutingLlmClient implements LlmClient {
         delegate().streamChat(withSystemPrompt(messages), onDelta, cancelled);
     }
 
-    /** 【学习】路由决策点：环境变量 / yml 里配了 Key 才打 DeepSeek */
+    /** 【学习】路由决策点：环境变量 / yml 里配了 Key 且模型单例可用才打 DeepSeek */
     private LlmClient delegate() {
         if (llmProperties.hasApiKey()) {
             return langChain4jLlmClient;

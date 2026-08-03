@@ -6,6 +6,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * LLM 配置。
+ * <p>
+ * 【学习·波次 B】除连接参数外，增加输入上限 / 历史窗口 / 上下文字符预算 / 输出 maxTokens。
  */
 @Data
 @Component
@@ -16,6 +18,15 @@ public class LlmProperties {
     private String apiKey = "";
     private String model = "deepseek-chat";
     private String systemPrompt = "";
+
+    /** 单条用户输入最大字符数（超限 400） */
+    private int maxUserChars = 8000;
+    /** 历史消息条数窗口（SUCCESS） */
+    private int maxHistoryMessages = 20;
+    /** 送入模型的上下文总字符预算（超出则丢最旧） */
+    private int maxContextChars = 16000;
+    /** 模型输出上限（DeepSeek / OpenAI 兼容 max_tokens） */
+    private int maxTokens = 2048;
 
     public boolean hasApiKey() {
         return apiKey != null && !apiKey.isBlank();

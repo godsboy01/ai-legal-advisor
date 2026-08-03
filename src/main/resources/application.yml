@@ -29,11 +29,21 @@ springdoc:
 app:
   jwt:
     expire-hours: 72
+  # 【学习·波次 C】单机滑动窗口限流；可用 app.rate-limit.enabled=false 临时关闭
+  rate-limit:
+    enabled: true
+    stream-per-user-per-minute: 10
+    auth-per-ip-per-minute: 20
   llm:
     # 模型地址 / Key / 模型名由各环境 yml 覆盖（dev 默认 DeepSeek）
     base-url: ${LLM_BASE_URL:}
     api-key: ${LLM_API_KEY:}
     model: ${LLM_MODEL:}
+    # 【学习·波次 B】输入 / 上下文 / 输出上限（可按环境覆盖）
+    max-user-chars: 8000
+    max-history-messages: 20
+    max-context-chars: 16000
+    max-tokens: 2048
     system-prompt: >
       你是「AiLegalAdvisor」AI 法律顾问助手。请用简洁、结构化的中文回答用户的法律咨询。
       回答时需：1）先给结论要点；2）说明可能适用的法律方向（不确定时如实说明）；
