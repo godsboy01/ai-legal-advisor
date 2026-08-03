@@ -10,6 +10,7 @@ import com.winston.ailegaladvisor.modules.chat.dto.SendMessageRequest;
 import com.winston.ailegaladvisor.modules.chat.dto.SessionCreateRequest;
 import com.winston.ailegaladvisor.modules.chat.dto.SessionResponse;
 import com.winston.ailegaladvisor.modules.chat.service.ChatService;
+import com.winston.ailegaladvisor.modules.file.service.FileService;
 import com.winston.ailegaladvisor.modules.oplog.annotation.OpLog;
 import com.winston.ailegaladvisor.security.LoginUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
@@ -48,6 +49,7 @@ public class ChatController {
 
     private final ChatService chatService;
     private final RateLimitService rateLimitService;
+    private final FileService fileService;
 
     @OpLog(module = "咨询会话", action = "会话列表", recordParams = false)
     @Operation(summary = "会话列表")
@@ -72,6 +74,8 @@ public class ChatController {
     public Result<Void> deleteSession(@PathVariable("id") Long id) {
         LoginUserDetails user = SecurityUtils.requireLoginUser();
         chatService.deleteSession(user.getId(), id);
+        // Iter-4：会话删后材料解绑，不级联删物理文件
+        fileService.unbindSession(id);
         return Result.ok();
     }
 

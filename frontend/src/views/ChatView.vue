@@ -25,6 +25,14 @@ import {
   type ChatMessage,
   type ChatSession,
 } from '@/api/chat'
+import {
+  deleteFile,
+  downloadFile,
+  fetchFiles,
+  formatFileSize,
+  uploadFile,
+  type UserFile,
+} from '@/api/file'
 import { useUserStore } from '@/stores/user'
 
 const md = new MarkdownIt({
@@ -51,6 +59,9 @@ const input = ref('')
 const loadingSessions = ref(false)
 const loadingMessages = ref(false)
 const sending = ref(false)
+/** 当前会话挂载的材料（Iter-4） */
+const sessionFiles = ref<UserFile[]>([])
+const uploading = ref(false)
 /** 当前正在流式输出的助手气泡临时 id（前端本地，落库后会被服务端 id 替换） */
 const streamingAssistantId = ref<number | null>(null)
 /**
@@ -115,6 +126,7 @@ const handleNewChat = () => {
   }
   activeSessionId.value = null
   messages.value = []
+  sessionFiles.value = []
   input.value = ''
 }
 
@@ -144,6 +156,74 @@ const handleDeleteSession = async (sessionId: number, event: Event) => {
     handleNewChat()
   }
   ElMessage.success('已删除')
+}
+
+const loadSessionFiles = async (sessionId: number) => {
+  try {
+    sessionFiles.value = await fetchFiles(sessionId)
+  } catch {
+    sessionFiles.value = []
+  }
+}
+
+const handleUploadRequest = async (options: { file: File }) => {
+  if (sending.value) {
+    ElMessage.warning('请等待当前回复完成')
+    return
+  }
+  uploading.value = true
+  try {
+    const sessionId = await ensureSessionId()
+    await uploadFile(options.file, sessionId)
+    await loadSessionFiles(sessionId)
+    ElMessage.success('材料已上传')
+  } catch {
+    // 错误已由 request 拦截器提示
+  } finally {
+    uploading.value = false
+  }
+}
+
+const beforeUpload = (file: File) => {
+  const max = 10 * 1024 * 1024
+  if (file.size > max) {
+    ElMessage.warning('文件过大，最大 10MB')
+    return false
+  }
+  const name = file.name.toLowerCase()
+  const ok = ['.pdf', '.png', '.jpg', '.jpeg', '.txt'].some((ext) => name.endsWith(ext))
+  if (!ok) {
+    ElMessage.warning('仅支持 pdf / png / jpg / txt')
+    return false
+  }
+  return true
+}
+
+const handleDownloadFile = async (file: UserFile) => {
+  try {
+    await downloadFile(file)
+  } catch {
+    ElMessage.error('下载失败')
+  }
+}
+
+const handleDeleteFile = async (file: UserFile) => {
+  try {
+    await ElMessageBox.confirm(`确认删除「${file.originalName}」？`, '删除材料', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  try {
+    await deleteFile(file.id)
+    sessionFiles.value = sessionFiles.value.filter((item) => item.id !== file.id)
+    ElMessage.success('已删除')
+  } catch {
+    // ignore
+  }
 }
 
 const fillPrompt = (text: string) => {
@@ -316,8 +396,10 @@ watch(activeSessionId, (id) => {
   if (sending.value) return
   if (id != null) {
     void loadMessages(id)
+    void loadSessionFiles(id)
   } else {
     messages.value = []
+    sessionFiles.value = []
   }
 })
 
@@ -434,6 +516,15 @@ onUnmounted(() => {
       </div>
 
       <footer class="composer-wrap">
+        <div v-if="sessionFiles.length" class="file-strip">
+          <div v-for="file in sessionFiles" :key="file.id" class="file-chip">
+            <button class="file-name" type="button" :title="file.originalName" @click="handleDownloadFile(file)">
+              {{ file.originalName }}
+            </button>
+            <span class="file-size">{{ formatFileSize(file.sizeBytes) }}</span>
+            <button class="file-del" type="button" title="删除" @click="handleDeleteFile(file)">×</button>
+          </div>
+        </div>
         <div class="composer">
           <el-input
             v-model="input"
@@ -445,7 +536,18 @@ onUnmounted(() => {
             @keydown.enter.exact.prevent="handleSend"
           />
           <div class="composer-bar">
-            <span class="tip">Enter 发送 · Shift+Enter 换行</span>
+            <div class="composer-left">
+              <el-upload
+                :show-file-list="false"
+                :http-request="handleUploadRequest"
+                :before-upload="beforeUpload"
+                :disabled="sending || uploading"
+                accept=".pdf,.png,.jpg,.jpeg,.txt"
+              >
+                <el-button round :loading="uploading" :disabled="sending">上传材料</el-button>
+              </el-upload>
+              <span class="tip">pdf / 图片 / txt · ≤10MB</span>
+            </div>
             <div class="composer-actions">
               <el-button v-if="sending" round @click="handleStop">停止生成</el-button>
               <el-button
@@ -750,6 +852,59 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.composer-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.file-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 8px 4px 10px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 12px;
+}
+
+.file-name {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+}
+
+.file-size {
+  color: #6366f1;
+  opacity: 0.85;
+}
+
+.file-del {
+  border: 0;
+  background: transparent;
+  color: #6366f1;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
 }
 
 .bubble.streaming .content.md {

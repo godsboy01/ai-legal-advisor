@@ -92,7 +92,7 @@ public class ChatService {
     }
 
     /**
-     * 硬删除会话及其全部消息。
+     * 硬删除会话及其全部消息；材料仅解绑 session，不级联删文件。
      */
     public void deleteSession(Long userId, Long sessionId) {
         requireOwnedSession(userId, sessionId);
@@ -330,6 +330,13 @@ public class ChatService {
             throw new BusinessException(ResultCode.NOT_FOUND.getCode(), "会话不存在");
         }
         return session;
+    }
+
+    /**
+     * 供材料等模块校验会话归属。
+     */
+    public void assertOwnedSession(Long userId, Long sessionId) {
+        requireOwnedSession(userId, sessionId);
     }
 
     private SessionResponse toSessionResponse(ChatSession session) {

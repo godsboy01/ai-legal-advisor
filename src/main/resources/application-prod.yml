@@ -43,3 +43,7 @@ app:
     enabled: true
     stream-per-user-per-minute: ${RATE_LIMIT_STREAM_PER_USER:10}
     auth-per-ip-per-minute: ${RATE_LIMIT_AUTH_PER_IP:20}
+  storage:
+    type: ${STORAGE_TYPE:local}
+    local-dir: ${STORAGE_LOCAL_DIR:uploads}
+    max-file-size-mb: ${STORAGE_MAX_FILE_SIZE_MB:10}
