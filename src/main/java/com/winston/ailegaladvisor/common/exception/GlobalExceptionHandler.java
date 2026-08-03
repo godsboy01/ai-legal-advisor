@@ -3,6 +3,8 @@ package com.winston.ailegaladvisor.common.exception;
 import com.winston.ailegaladvisor.common.result.Result;
 import com.winston.ailegaladvisor.common.result.ResultCode;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
@@ -20,9 +22,21 @@ import java.util.stream.Collectors;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
-    public Result<Void> handleBusinessException(BusinessException ex) {
+    public ResponseEntity<Result<Void>> handleBusinessException(BusinessException ex) {
         log.warn("业务异常: code={}, message={}", ex.getCode(), ex.getMessage());
-        return Result.fail(ex.getCode(), ex.getMessage());
+        HttpStatus status = mapHttpStatus(ex.getCode());
+        return ResponseEntity.status(status).body(Result.fail(ex.getCode(), ex.getMessage()));
+    }
+
+    private HttpStatus mapHttpStatus(int code) {
+        return switch (code) {
+            case 400 -> HttpStatus.BAD_REQUEST;
+            case 401 -> HttpStatus.UNAUTHORIZED;
+            case 403 -> HttpStatus.FORBIDDEN;
+            case 404 -> HttpStatus.NOT_FOUND;
+            case 409 -> HttpStatus.CONFLICT;
+            default -> code >= 500 ? HttpStatus.INTERNAL_SERVER_ERROR : HttpStatus.OK;
+        };
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

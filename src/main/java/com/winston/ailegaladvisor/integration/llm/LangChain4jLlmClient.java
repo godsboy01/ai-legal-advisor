@@ -18,11 +18,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
  * 基于 LangChain4j 的 OpenAI 兼容客户端（同步 + 流式）。
+ * <p>
+ * 【学习】DeepSeek 走 OpenAI 兼容协议；流式时 onPartialResponse 每来一段文本就回调 onDelta，
+ * 上层 ChatService 再把它塞进 SseEmitter。cancelled 为 true 时尽快结束 latch，不再转发增量。
  */
 @Slf4j
 @Component
@@ -48,14 +53,30 @@ public class LangChain4jLlmClient implements LlmClient {
         }
     }
 
+    /**
+     * 【学习】流式入口：SDK 回调线程推 partial → onDelta；本方法阻塞等到 complete/error/cancel。
+     */
     @Override
-    public void streamChat(List<LlmMessage> messages, Consumer<String> onDelta) {
+    public void streamChat(List<LlmMessage> messages, Consumer<String> onDelta, BooleanSupplier cancelled) {
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<Throwable> errorRef = new AtomicReference<>();
+        AtomicBoolean finished = new AtomicBoolean(false);
+
+        Runnable finish = () -> {
+            if (finished.compareAndSet(false, true)) {
+                latch.countDown();
+            }
+        };
 
         streamingChatModel().chat(toChatMessages(messages), new StreamingChatResponseHandler() {
             @Override
             public void onPartialResponse(String partialResponse) {
+                // 【学习】取消检查：停推增量（底层 HTTP 未必瞬时硬断，但业务侧已停）
+                if (cancelled.getAsBoolean()) {
+                    errorRef.compareAndSet(null, new StreamCancelledException());
+                    finish.run();
+                    return;
+                }
                 if (partialResponse != null && !partialResponse.isEmpty()) {
                     onDelta.accept(partialResponse);
                 }
@@ -63,13 +84,16 @@ public class LangChain4jLlmClient implements LlmClient {
 
             @Override
             public void onCompleteResponse(ChatResponse completeResponse) {
-                latch.countDown();
+                if (cancelled.getAsBoolean()) {
+                    errorRef.compareAndSet(null, new StreamCancelledException());
+                }
+                finish.run();
             }
 
             @Override
             public void onError(Throwable error) {
-                errorRef.set(error);
-                latch.countDown();
+                errorRef.compareAndSet(null, error);
+                finish.run();
             }
         });
 
@@ -83,8 +107,14 @@ public class LangChain4jLlmClient implements LlmClient {
         }
 
         Throwable error = errorRef.get();
+        if (error instanceof StreamCancelledException cancelledEx) {
+            throw cancelledEx;
+        }
         if (error != null) {
             throw new IllegalStateException("LangChain4j 流式调用异常: " + error.getMessage(), error);
+        }
+        if (cancelled.getAsBoolean()) {
+            throw new StreamCancelledException();
         }
     }
 

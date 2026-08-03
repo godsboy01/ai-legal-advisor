@@ -8,10 +8,14 @@ import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
  * 按配置在 Mock 与 LangChain4j（OpenAI 兼容）实现之间路由。
+ * <p>
+ * 【学习】ChatService 只依赖 LlmClient；本类是 @Primary，有 api-key 走真模型，否则 Mock 伪流式，
+ * 方便本地无 Key 也能联调打字机 UI。
  */
 @Slf4j
 @Primary
@@ -29,10 +33,11 @@ public class RoutingLlmClient implements LlmClient {
     }
 
     @Override
-    public void streamChat(List<LlmMessage> messages, Consumer<String> onDelta) {
-        delegate().streamChat(withSystemPrompt(messages), onDelta);
+    public void streamChat(List<LlmMessage> messages, Consumer<String> onDelta, BooleanSupplier cancelled) {
+        delegate().streamChat(withSystemPrompt(messages), onDelta, cancelled);
     }
 
+    /** 【学习】路由决策点：环境变量 / yml 里配了 Key 才打 DeepSeek */
     private LlmClient delegate() {
         if (llmProperties.hasApiKey()) {
             return langChain4jLlmClient;

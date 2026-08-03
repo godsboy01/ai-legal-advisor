@@ -3,6 +3,7 @@ package com.winston.ailegaladvisor.integration.llm;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -17,18 +18,24 @@ public class MockLlmClient implements LlmClient {
     }
 
     @Override
-    public void streamChat(List<LlmMessage> messages, Consumer<String> onDelta) {
+    public void streamChat(List<LlmMessage> messages, Consumer<String> onDelta, BooleanSupplier cancelled) {
         String reply = buildReply(messages);
         int step = Math.max(8, reply.length() / 20);
         for (int i = 0; i < reply.length(); i += step) {
+            if (cancelled.getAsBoolean()) {
+                throw new StreamCancelledException();
+            }
             int end = Math.min(reply.length(), i + step);
             onDelta.accept(reply.substring(i, end));
             try {
                 Thread.sleep(40L);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                break;
+                throw new StreamCancelledException();
             }
+        }
+        if (cancelled.getAsBoolean()) {
+            throw new StreamCancelledException();
         }
     }
 

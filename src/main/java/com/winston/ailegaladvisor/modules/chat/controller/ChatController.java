@@ -28,7 +28,12 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.util.List;
 
 /**
- * 咨询会话接口。
+ * 咨询会话 HTTP 接口。
+ *
+ * 【学习·和打字机相关的两个入口】
+ * - POST /{id}/messages/stream  → 返回 SseEmitter（短连接流式）
+ * - POST /{id}/messages/cancel  → 置取消标记（停止推送）
+ * 历史列表仍走 GET /{id}/messages，与流式连接无关。
  */
 @Tag(name = "咨询会话")
 @SecurityRequirement(name = "bearerAuth")
@@ -90,11 +95,23 @@ public class ChatController {
             @PathVariable("id") Long id,
             @Valid @RequestBody SendMessageRequest request,
             HttpServletResponse response) {
-        // 降低代理/中间层缓冲，便于前端尽快收到增量
+        // 【学习】防代理缓冲头：让 delta 尽快到达浏览器，而不是攒一大包
         response.setHeader("Cache-Control", "no-cache, no-transform");
         response.setHeader("X-Accel-Buffering", "no");
         response.setHeader("Connection", "keep-alive");
         LoginUserDetails user = SecurityUtils.requireLoginUser();
         return chatService.streamMessage(user.getId(), id, request);
+    }
+
+    /**
+     * 【学习】主动停止：与前端 AbortController 配合；真正停推送看 StreamGenerationGuard。
+     */
+    @OpLog(module = "咨询会话", action = "停止生成", recordParams = false)
+    @Operation(summary = "停止当前会话的流式生成")
+    @PostMapping("/{id}/messages/cancel")
+    public Result<Void> cancelStream(@PathVariable("id") Long id) {
+        LoginUserDetails user = SecurityUtils.requireLoginUser();
+        chatService.cancelStream(user.getId(), id);
+        return Result.ok();
     }
 }

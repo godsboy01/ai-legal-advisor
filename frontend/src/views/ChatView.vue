@@ -1,13 +1,25 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+/**
+ * 【学习·聊天页 / 打字机 UI】
+ * 数据流：
+ *   handleSend → streamMessage(onDelta) → streamingContent += delta → 模板重渲染
+ * 历史：
+ *   点侧栏会话 → loadMessages(fetchMessages) → 从 DB 灌进 messages
+ * 注意：
+ *   发送中不要因 activeSessionId 变化去 loadMessages，否则会冲掉正在打的字
+ */
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import MarkdownIt from 'markdown-it'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
+  cancelStream,
   createSession,
   deleteSession,
   fetchMessages,
   fetchSessions,
+  StreamAbortedError,
+  StreamConflictError,
   streamMessage,
   type ChatMessage,
   type ChatSession,
@@ -38,15 +50,23 @@ const input = ref('')
 const loadingSessions = ref(false)
 const loadingMessages = ref(false)
 const sending = ref(false)
+/** 当前正在流式输出的助手气泡临时 id（前端本地，落库后会被服务端 id 替换） */
 const streamingAssistantId = ref<number | null>(null)
-/** 流式正文单独持有，避免被 loadMessages / 列表替换冲掉 */
+/**
+ * 【学习】流式正文单独 ref：
+ * 每来一段 delta 只改这一个字符串，Vue 响应式触发重绘 → 打字机效果。
+ * 不把「正在生成」完全绑在 messages 数组上，避免中途 loadMessages 覆盖。
+ */
 const streamingContent = ref('')
+/** 【学习】停止生成：abort() 停读流；同时应调 cancelStream 通知后端 */
+const streamAbortController = ref<AbortController | null>(null)
 const messagePanel = ref<HTMLElement | null>(null)
 const sidebarCollapsed = ref(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1')
 
 const showEmptyState = computed(() => messages.value.length === 0 && !sending.value)
 
 const assistantDisplayContent = (msg: ChatMessage) => {
+  // 【学习】正在生成的那条用 streamingContent；历史消息用 msg.content
   if (msg.id === streamingAssistantId.value) {
     return streamingContent.value || '思考中…'
   }
@@ -139,6 +159,26 @@ const ensureSessionId = async (): Promise<number> => {
   return session.id
 }
 
+const handleStop = async () => {
+  // 【学习】双通道停止：后端 cancel 标记 + 前端 Abort 读流
+  const sessionId = activeSessionId.value
+  const controller = streamAbortController.value
+  if (!sending.value || sessionId == null) return
+  try {
+    await cancelStream(sessionId)
+  } catch {
+    // 后端取消失败时仍 abort 前端读取
+  }
+  controller?.abort()
+}
+
+/**
+ * 【学习·发送一轮对话】
+ * 1. ensureSessionId：没有会话先建（懒创建）
+ * 2. 先往 messages 塞 user + 空 assistant 气泡（乐观 UI）
+ * 3. streamMessage：onDelta 里追加 streamingContent
+ * 4. 结束：fetchMessages 与 DB 对齐（拿到真实 messageId / status）
+ */
 const handleSend = async () => {
   const content = input.value.trim()
   if (!content || sending.value) return
@@ -172,43 +212,72 @@ const handleSend = async () => {
   streamingAssistantId.value = assistantId
   streamingContent.value = ''
   input.value = ''
+  const controller = new AbortController()
+  streamAbortController.value = controller
   await scrollToBottom()
 
+  let finalStatus = 'SUCCESS'
   try {
-    await streamMessage(sessionId, content, {
-      onDelta: (delta) => {
-        streamingContent.value += delta
-        // 同步写回列表，便于流结束后本地仍保留完整内容
-        const index = messages.value.findIndex((item) => item.id === assistantId)
-        if (index >= 0) {
-          messages.value[index].content = streamingContent.value
-        }
-        void scrollToBottom()
+    await streamMessage(
+      sessionId,
+      content,
+      {
+        onDelta: (delta) => {
+          streamingContent.value += delta
+          const index = messages.value.findIndex((item) => item.id === assistantId)
+          if (index >= 0) {
+            messages.value[index].content = streamingContent.value
+          }
+          void scrollToBottom()
+        },
+        onDone: (status) => {
+          finalStatus = status || 'SUCCESS'
+        },
+        onError: () => {
+          finalStatus = 'FAILED'
+          const index = messages.value.findIndex((item) => item.id === assistantId)
+          if (index >= 0) {
+            messages.value[index].status = 'FAILED'
+          }
+        },
       },
-      onError: () => {
-        const index = messages.value.findIndex((item) => item.id === assistantId)
-        if (index >= 0) {
-          messages.value[index].status = 'FAILED'
-        }
-      },
-    })
+      controller.signal,
+    )
     await loadSessions()
+    if (finalStatus === 'CANCELLED') {
+      ElMessage.info('已停止生成')
+    }
   } catch (error) {
     const index = messages.value.findIndex((item) => item.id === assistantId)
-    if (index >= 0) {
-      messages.value[index].status = 'FAILED'
-      if (!messages.value[index].content) {
-        messages.value[index].content =
-          error instanceof Error ? error.message : '发送失败'
+    if (error instanceof StreamConflictError) {
+      if (index >= 0) {
+        messages.value.splice(index, 1)
+        const userIndex = messages.value.findIndex((item) => item.id === userMsg.id)
+        if (userIndex >= 0) messages.value.splice(userIndex, 1)
       }
+      ElMessage.warning(error.message)
+    } else if (error instanceof StreamAbortedError) {
+      if (index >= 0) {
+        messages.value[index].status = 'CANCELLED'
+        messages.value[index].content = streamingContent.value || '（已停止生成）'
+      }
+      ElMessage.info('已停止生成')
+    } else {
+      if (index >= 0) {
+        messages.value[index].status = 'FAILED'
+        if (!messages.value[index].content) {
+          messages.value[index].content =
+            error instanceof Error ? error.message : '发送失败'
+        }
+      }
+      ElMessage.error('回复生成失败')
     }
-    ElMessage.error('回复生成失败')
   } finally {
     const finalContent = streamingContent.value
     streamingAssistantId.value = null
     streamingContent.value = ''
+    streamAbortController.value = null
     sending.value = false
-    // 先保留本地流式结果，再静默对齐服务端（不展示 loading，避免闪屏）
     try {
       const latest = await fetchMessages(sessionId)
       if (latest.length) {
@@ -217,6 +286,9 @@ const handleSend = async () => {
         const index = messages.value.findIndex((item) => item.id === assistantId)
         if (index >= 0) {
           messages.value[index].content = finalContent
+          if (finalStatus === 'CANCELLED') {
+            messages.value[index].status = 'CANCELLED'
+          }
         }
       }
       await scrollToBottom()
@@ -246,6 +318,13 @@ onMounted(async () => {
   // 默认进入空白对话态，不自动建库
   activeSessionId.value = null
   messages.value = []
+})
+
+onUnmounted(() => {
+  if (sending.value && activeSessionId.value != null) {
+    void cancelStream(activeSessionId.value).catch(() => undefined)
+  }
+  streamAbortController.value?.abort()
 })
 </script>
 
@@ -359,9 +438,18 @@ onMounted(async () => {
           />
           <div class="composer-bar">
             <span class="tip">Enter 发送 · Shift+Enter 换行</span>
-            <el-button type="primary" round :loading="sending" :disabled="!input.trim()" @click="handleSend">
-              发送
-            </el-button>
+            <div class="composer-actions">
+              <el-button v-if="sending" round @click="handleStop">停止生成</el-button>
+              <el-button
+                type="primary"
+                round
+                :loading="sending"
+                :disabled="!input.trim() || sending"
+                @click="handleSend"
+              >
+                发送
+              </el-button>
+            </div>
           </div>
         </div>
         <div class="disclaimer">内容仅供一般性参考，不构成正式法律意见</div>
@@ -648,6 +736,12 @@ onMounted(async () => {
 
 .bubble.failed {
   border-color: #f5a3a3;
+}
+
+.composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .bubble.streaming .content.md {

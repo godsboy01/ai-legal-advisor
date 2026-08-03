@@ -37,7 +37,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint))
                 .authorizeHttpRequests(auth -> auth
-                        // SSE 完成后 Tomcat 会走 ASYNC 二次分发；此时无 JWT，需放行
+                        // 【学习】SSE 完成后 Tomcat 会走 ASYNC 二次分发；此时无 JWT，若不放行会 Access Denied
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(
                                 "/api/v1/auth/register",
