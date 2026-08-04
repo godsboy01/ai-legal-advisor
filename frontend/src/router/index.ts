@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import ChatView from '@/views/ChatView.vue'
 import HomeView from '@/views/HomeView.vue'
+import LawLibraryView from '@/views/LawLibraryView.vue'
 import LoginView from '@/views/LoginView.vue'
 import RegisterView from '@/views/RegisterView.vue'
 
@@ -18,6 +19,12 @@ const router = createRouter({
       path: '/users',
       name: 'users',
       component: HomeView,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/law-library',
+      name: 'law-library',
+      component: LawLibraryView,
       meta: { requiresAuth: true },
     },
     {

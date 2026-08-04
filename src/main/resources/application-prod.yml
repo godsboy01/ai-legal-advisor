@@ -47,3 +47,9 @@ app:
     type: ${STORAGE_TYPE:local}
     local-dir: ${STORAGE_LOCAL_DIR:uploads}
     max-file-size-mb: ${STORAGE_MAX_FILE_SIZE_MB:10}
+  rag:
+    enabled: ${RAG_ENABLED:true}
+    top-k: ${RAG_TOP_K:3}
+    max-chunk-chars: ${RAG_MAX_CHUNK_CHARS:800}
+    embedding-enabled: ${RAG_EMBEDDING_ENABLED:false}
+    embedding-model: ${RAG_EMBEDDING_MODEL:text-embedding-3-small}

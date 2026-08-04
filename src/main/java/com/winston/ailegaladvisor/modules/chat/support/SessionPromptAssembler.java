@@ -3,6 +3,8 @@ package com.winston.ailegaladvisor.modules.chat.support;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.winston.ailegaladvisor.integration.llm.LlmMessage;
 import com.winston.ailegaladvisor.integration.llm.LlmProperties;
+import com.winston.ailegaladvisor.integration.rag.LawCitation;
+import com.winston.ailegaladvisor.integration.rag.RagFacade;
 import com.winston.ailegaladvisor.modules.chat.entity.ChatMessage;
 import com.winston.ailegaladvisor.modules.chat.mapper.ChatMessageMapper;
 import dev.langchain4j.data.message.AiMessage;
@@ -11,6 +13,7 @@ import dev.langchain4j.memory.ChatMemory;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,8 +21,8 @@ import java.util.List;
 /**
  * 按会话从 DB 组装本轮 LLM 上下文。
  * <p>
- * 【学习·波次 B】历史真相仍在 MySQL；此处用 LangChain4j {@link MessageWindowChatMemory}
- * 做条数窗口，再用 {@code maxContextChars} 从新到旧裁剪，防止上下文爆炸。
+ * 【学习·波次 B】历史真相仍在 MySQL；MessageWindow + maxContextChars。
+ * 【学习·Iter-5】可注入法规检索上下文（system 消息，仅本轮）。
  */
 @Component
 @RequiredArgsConstructor
@@ -27,11 +30,14 @@ public class SessionPromptAssembler {
 
     private final ChatMessageMapper chatMessageMapper;
     private final LlmProperties llmProperties;
+    private final RagFacade ragFacade;
 
     /**
-     * 组装发送给模型的消息列表（不含 system；system 由 RoutingLlmClient 统一前置）。
+     * 组装发送给模型的消息列表（不含全局 system；由 RoutingLlmClient 前置）。
+     *
+     * @param citations 本轮 RAG 命中；空则不加检索上下文
      */
-    public List<LlmMessage> assemble(Long sessionId) {
+    public List<LlmMessage> assemble(Long sessionId, List<LawCitation> citations) {
         int maxMessages = Math.max(1, llmProperties.getMaxHistoryMessages());
         List<ChatMessage> newestFirst = chatMessageMapper.selectList(new LambdaQueryWrapper<ChatMessage>()
                 .eq(ChatMessage::getSessionId, sessionId)
@@ -43,7 +49,6 @@ public class SessionPromptAssembler {
                 .id(sessionId)
                 .maxMessages(maxMessages)
                 .build();
-        // DB 查出的是新→旧，写入 Memory 需旧→新
         for (int i = newestFirst.size() - 1; i >= 0; i--) {
             ChatMessage item = newestFirst.get(i);
             if ("user".equals(item.getRole())) {
@@ -54,6 +59,11 @@ public class SessionPromptAssembler {
         }
 
         List<LlmMessage> prompt = new ArrayList<>();
+        String ragBlock = ragFacade.buildContextBlock(citations == null ? List.of() : citations);
+        if (StringUtils.hasText(ragBlock)) {
+            // 【学习】本轮检索上下文用 system，避免污染用户历史气泡
+            prompt.add(new LlmMessage("system", ragBlock));
+        }
         for (dev.langchain4j.data.message.ChatMessage msg : memory.messages()) {
             if (msg instanceof UserMessage userMessage) {
                 prompt.add(new LlmMessage("user", userMessage.singleText()));
@@ -65,25 +75,36 @@ public class SessionPromptAssembler {
     }
 
     /**
-     * 【学习】从最新消息往回累加，超过预算则丢掉更旧的轮次；至少保留最新一条。
+     * 【学习】从最新消息往回累加，超过预算则丢掉更旧的轮次；system 检索块尽量保留。
      */
     static List<LlmMessage> trimByMaxChars(List<LlmMessage> messages, int maxContextChars) {
         if (messages == null || messages.isEmpty()) {
             return List.of();
         }
         int budget = Math.max(1, maxContextChars);
-        List<LlmMessage> kept = new ArrayList<>();
-        int total = 0;
-        for (int i = messages.size() - 1; i >= 0; i--) {
-            LlmMessage item = messages.get(i);
+        List<LlmMessage> systemPrefix = new ArrayList<>();
+        List<LlmMessage> rest = new ArrayList<>();
+        for (LlmMessage item : messages) {
+            if ("system".equalsIgnoreCase(item.getRole()) && systemPrefix.isEmpty()) {
+                systemPrefix.add(item);
+            } else {
+                rest.add(item);
+            }
+        }
+        List<LlmMessage> keptRest = new ArrayList<>();
+        int total = systemPrefix.stream().mapToInt(m -> nullToEmpty(m.getContent()).length()).sum();
+        for (int i = rest.size() - 1; i >= 0; i--) {
+            LlmMessage item = rest.get(i);
             int len = nullToEmpty(item.getContent()).length();
-            if (!kept.isEmpty() && total + len > budget) {
+            if (!keptRest.isEmpty() && total + len > budget) {
                 break;
             }
-            kept.add(0, item);
+            keptRest.add(0, item);
             total += len;
         }
-        return kept;
+        List<LlmMessage> result = new ArrayList<>(systemPrefix);
+        result.addAll(keptRest);
+        return result;
     }
 
     private static String nullToEmpty(String value) {

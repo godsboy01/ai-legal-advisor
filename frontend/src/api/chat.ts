@@ -28,6 +28,15 @@ export interface ChatMessage {
   /** SUCCESS | FAILED | CANCELLED */
   status?: string
   createdAt?: string
+  /** Iter-5：本轮法规引用（仅前端展示，历史刷新后可能为空） */
+  citations?: LawCitation[]
+}
+
+/** Iter-5 法规引用摘要 */
+export interface LawCitation {
+  id: string
+  title: string
+  source: string
 }
 
 export function fetchSessions() {
@@ -124,7 +133,8 @@ export async function streamMessage(
   content: string,
   handlers: {
     onDelta: (text: string) => void
-    onDone?: (status?: string) => void
+    onCitations?: (items: LawCitation[]) => void
+    onDone?: (status?: string, citations?: LawCitation[]) => void
     onError?: (message: string) => void
   },
   signal?: AbortSignal,
@@ -169,6 +179,7 @@ export async function streamMessage(
   let buffer = ''
   let finished = false
   let doneStatus = 'SUCCESS'
+  let lastCitations: LawCitation[] = []
 
   const consumeBlock = (chunk: string) => {
     const lines = chunk.split('\n')
@@ -188,15 +199,26 @@ export async function streamMessage(
     if (event === 'delta') {
       const text = unwrapSseData(data)
       if (text) handlers.onDelta(text)
+    } else if (event === 'citations') {
+      try {
+        const parsed = JSON.parse(data) as LawCitation[]
+        lastCitations = Array.isArray(parsed) ? parsed : []
+        handlers.onCitations?.(lastCitations)
+      } catch {
+        // ignore malformed citations
+      }
     } else if (event === 'done') {
       finished = true
       try {
-        const parsed = JSON.parse(data) as { status?: string }
+        const parsed = JSON.parse(data) as { status?: string; citations?: LawCitation[] }
         doneStatus = parsed.status || 'SUCCESS'
+        if (Array.isArray(parsed.citations)) {
+          lastCitations = parsed.citations
+        }
       } catch {
         doneStatus = 'SUCCESS'
       }
-      handlers.onDone?.(doneStatus)
+      handlers.onDone?.(doneStatus, lastCitations)
     } else if (event === 'error') {
       finished = true
       handlers.onError?.(data)
@@ -231,6 +253,6 @@ export async function streamMessage(
     consumeBlock(buffer)
   }
   if (!finished) {
-    handlers.onDone?.(doneStatus)
+    handlers.onDone?.(doneStatus, lastCitations)
   }
 }

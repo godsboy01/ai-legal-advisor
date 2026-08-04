@@ -8,6 +8,8 @@ import com.winston.ailegaladvisor.integration.llm.LlmClient;
 import com.winston.ailegaladvisor.integration.llm.LlmMessage;
 import com.winston.ailegaladvisor.integration.llm.LlmProperties;
 import com.winston.ailegaladvisor.integration.llm.StreamCancelledException;
+import com.winston.ailegaladvisor.integration.rag.LawCitation;
+import com.winston.ailegaladvisor.integration.rag.RagFacade;
 import com.winston.ailegaladvisor.modules.chat.dto.MessageResponse;
 import com.winston.ailegaladvisor.modules.chat.dto.SendMessageRequest;
 import com.winston.ailegaladvisor.modules.chat.dto.SessionCreateRequest;
@@ -30,6 +32,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.stream.Collectors;
 
 /**
  * 咨询会话业务。
@@ -37,10 +40,9 @@ import java.util.concurrent.RejectedExecutionException;
  * 【学习·一轮流式问答在这里编排】
  * 1. StreamGenerationGuard.tryBegin —— 同会话互斥
  * 2. 校验用户输入长度（maxUserChars）→ 用户消息先落库
- * 3. SessionPromptAssembler —— MessageWindow + 字符预算拼上下文
+ * 3. RagFacade 检索法条 → SessionPromptAssembler 拼上下文
  * 4. chatStreamExecutor 异步跑 LLM，主线程立刻返回 SseEmitter
- * 5. 每段 token → emitter.send(event:delta)
- * 6. 结束 → 助手消息落库 SUCCESS/CANCELLED/FAILED → event:done
+ * 5. event:citations → 每段 token event:delta → event:done
  */
 @Slf4j
 @Service
@@ -52,6 +54,7 @@ public class ChatService {
     private final LlmProperties llmProperties;
     private final StreamGenerationGuard streamGenerationGuard;
     private final SessionPromptAssembler sessionPromptAssembler;
+    private final RagFacade ragFacade;
     private final Executor chatStreamExecutor;
 
     public ChatService(
@@ -61,6 +64,7 @@ public class ChatService {
             LlmProperties llmProperties,
             StreamGenerationGuard streamGenerationGuard,
             SessionPromptAssembler sessionPromptAssembler,
+            RagFacade ragFacade,
             @Qualifier("chatStreamExecutor") Executor chatStreamExecutor) {
         this.chatSessionMapper = chatSessionMapper;
         this.chatMessageMapper = chatMessageMapper;
@@ -68,6 +72,7 @@ public class ChatService {
         this.llmProperties = llmProperties;
         this.streamGenerationGuard = streamGenerationGuard;
         this.sessionPromptAssembler = sessionPromptAssembler;
+        this.ragFacade = ragFacade;
         this.chatStreamExecutor = chatStreamExecutor;
     }
 
@@ -121,8 +126,10 @@ public class ChatService {
         }
         try {
             saveUserMessage(session, content);
-            List<LlmMessage> prompt = sessionPromptAssembler.assemble(sessionId);
-            log.debug("同步调用 LLM sessionId={} promptMessages={}", sessionId, prompt.size());
+            List<LawCitation> citations = ragFacade.retrieve(content);
+            List<LlmMessage> prompt = sessionPromptAssembler.assemble(sessionId, citations);
+            log.debug("同步调用 LLM sessionId={} promptMessages={} citations={}",
+                    sessionId, prompt.size(), citations.size());
             String answer = llmClient.chat(prompt);
             if (!StringUtils.hasText(answer)) {
                 answer = "暂时没有生成有效回复，请稍后重试。";
@@ -141,7 +148,7 @@ public class ChatService {
 
     /**
      * 【学习】流式发送核心：主线程只做校验 + 落用户消息 + 提交异步任务，立刻返回 emitter。
-     * 真正「边生成边推」在 runStreamTask。
+     * 真正「检索 + 边生成边推」在 runStreamTask。
      */
     public SseEmitter streamMessage(Long userId, Long sessionId, SendMessageRequest request) {
         MdcUtils.putSessionId(sessionId);
@@ -154,8 +161,6 @@ public class ChatService {
 
         ChatSession session = requireOwnedSession(userId, sessionId);
         saveUserMessage(session, content);
-        List<LlmMessage> prompt = sessionPromptAssembler.assemble(sessionId);
-        log.debug("流式调用 LLM sessionId={} promptMessages={}", sessionId, prompt.size());
 
         SseEmitter emitter = new SseEmitter(5 * 60_000L);
         // 连接结束/超时/错误时标记取消，让 LLM 回调尽快停发
@@ -168,7 +173,7 @@ public class ChatService {
 
         try {
             // 【学习·波次 C】异步线程拷贝 MDC，日志仍带 traceId/userId/sessionId
-            chatStreamExecutor.execute(MdcUtils.wrap(() -> runStreamTask(sessionId, prompt, emitter)));
+            chatStreamExecutor.execute(MdcUtils.wrap(() -> runStreamTask(sessionId, content, emitter)));
         } catch (RejectedExecutionException ex) {
             streamGenerationGuard.end(sessionId);
             throw new BusinessException(ResultCode.INTERNAL_ERROR.getCode(), "系统繁忙，请稍后重试");
@@ -190,11 +195,24 @@ public class ChatService {
     }
 
     /**
-     * 【学习】异步任务：调 LLM → 每个 token 发 event:delta → 结束发 event:done 并落库。
+     * 【学习】异步任务：RAG 检索 → citations 事件 → LLM delta → done（可带 citations）。
      */
-    private void runStreamTask(Long sessionId, List<LlmMessage> prompt, SseEmitter emitter) {
+    private void runStreamTask(Long sessionId, String userQuery, SseEmitter emitter) {
         StringBuilder full = new StringBuilder();
+        List<LawCitation> citations = List.of();
         try {
+            citations = ragFacade.retrieve(userQuery);
+            List<LlmMessage> prompt = sessionPromptAssembler.assemble(sessionId, citations);
+            log.debug("流式调用 LLM sessionId={} promptMessages={} citations={} mode={}",
+                    sessionId, prompt.size(), citations.size(), ragFacade.mode());
+
+            if (!citations.isEmpty()) {
+                emitter.send(SseEmitter.event()
+                        .name("citations")
+                        .data(toCitationsJson(citations), MediaType.APPLICATION_JSON));
+            }
+
+            List<LawCitation> finalCitations = citations;
             llmClient.streamChat(prompt, delta -> {
                 if (delta == null || delta.isEmpty()) {
                     return;
@@ -221,7 +239,9 @@ public class ChatService {
             ChatMessage assistant = saveAssistantMessage(sessionId, full.toString(), "SUCCESS");
             emitter.send(SseEmitter.event()
                     .name("done")
-                    .data("{\"messageId\":" + assistant.getId() + ",\"status\":\"SUCCESS\"}",
+                    .data("{\"messageId\":" + assistant.getId()
+                            + ",\"status\":\"SUCCESS\""
+                            + ",\"citations\":" + toCitationsJson(finalCitations) + "}",
                             MediaType.APPLICATION_JSON));
             emitter.complete();
         } catch (StreamCancelledException cancelled) {
@@ -247,6 +267,17 @@ public class ChatService {
         } finally {
             streamGenerationGuard.end(sessionId);
         }
+    }
+
+    private String toCitationsJson(List<LawCitation> citations) {
+        if (citations == null || citations.isEmpty()) {
+            return "[]";
+        }
+        return citations.stream()
+                .map(c -> "{\"id\":\"" + sanitizeJson(c.id())
+                        + "\",\"title\":\"" + sanitizeJson(c.title())
+                        + "\",\"source\":\"" + sanitizeJson(c.source()) + "\"}")
+                .collect(Collectors.joining(",", "[", "]"));
     }
 
     private void finishCancelled(Long sessionId, SseEmitter emitter, String partial) {

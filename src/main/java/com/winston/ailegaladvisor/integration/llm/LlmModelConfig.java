@@ -54,7 +54,7 @@ public class LlmModelConfig {
     /**
      * LangChain4j OpenAI 客户端要求 baseUrl 指向 /v1 根路径。
      */
-    static String normalizeBaseUrl(String baseUrl) {
+    public static String normalizeBaseUrl(String baseUrl) {
         String base = baseUrl == null ? "" : baseUrl.trim();
         if (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);

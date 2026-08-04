@@ -24,6 +24,7 @@ import {
   streamMessage,
   type ChatMessage,
   type ChatSession,
+  type LawCitation,
 } from '@/api/chat'
 import {
   deleteFile,
@@ -45,6 +46,8 @@ const examplePrompts = [
   '劳动合同被单方面解除，我可以主张哪些权利？',
   '租房合同到期房东不退押金怎么办？',
   '网购商品七天无理由退货被拒绝如何维权？',
+  '公司长期不签劳动合同，可以要二倍工资吗？',
+  '民间借贷约定年利率过高，法院会支持吗？',
 ]
 
 const router = useRouter()
@@ -311,8 +314,20 @@ const handleSend = async () => {
           }
           void scrollToBottom()
         },
-        onDone: (status) => {
+        onCitations: (items: LawCitation[]) => {
+          const index = messages.value.findIndex((item) => item.id === assistantId)
+          if (index >= 0) {
+            messages.value[index].citations = items
+          }
+        },
+        onDone: (status, citations) => {
           finalStatus = status || 'SUCCESS'
+          if (citations?.length) {
+            const index = messages.value.findIndex((item) => item.id === assistantId)
+            if (index >= 0) {
+              messages.value[index].citations = citations
+            }
+          }
         },
         onError: () => {
           finalStatus = 'FAILED'
@@ -362,6 +377,8 @@ const handleSend = async () => {
     }
   } finally {
     const finalContent = streamingContent.value
+    const preservedCitations =
+      messages.value.find((item) => item.id === assistantId)?.citations ?? []
     streamingAssistantId.value = null
     streamingContent.value = ''
     streamAbortController.value = null
@@ -369,6 +386,15 @@ const handleSend = async () => {
     try {
       const latest = await fetchMessages(sessionId)
       if (latest.length) {
+        // Iter-5：引用未落库，刷新历史后把本轮 citations 贴回最后一条助手消息
+        if (preservedCitations.length) {
+          for (let i = latest.length - 1; i >= 0; i--) {
+            if (latest[i].role === 'assistant') {
+              latest[i].citations = preservedCitations
+              break
+            }
+          }
+        }
         messages.value = latest
       } else if (finalContent) {
         const index = messages.value.findIndex((item) => item.id === assistantId)
@@ -459,6 +485,7 @@ onUnmounted(() => {
       </div>
 
       <div class="sidebar-footer">
+        <button class="footer-btn" type="button" @click="router.push('/law-library')">法律文献</button>
         <button class="footer-btn" type="button" @click="router.push('/users')">人员管理</button>
         <button class="footer-btn ghost" type="button" @click="handleLogout">退出登录</button>
       </div>
@@ -509,6 +536,15 @@ onUnmounted(() => {
                 class="stream-cursor"
                 aria-hidden="true"
               />
+              <div v-if="msg.citations?.length" class="citations">
+                <div class="citations-title">参考依据</div>
+                <ul>
+                  <li v-for="c in msg.citations" :key="c.id">
+                    <span class="cite-title">{{ c.title }}</span>
+                    <span class="cite-source">{{ c.source }}</span>
+                  </li>
+                </ul>
+              </div>
             </template>
             <div v-else class="content">{{ msg.content }}</div>
           </div>
@@ -919,6 +955,40 @@ onUnmounted(() => {
   vertical-align: text-bottom;
   background: #4f6ef7;
   animation: stream-blink 0.9s steps(1) infinite;
+}
+
+.citations {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed #e5e7eb;
+  font-size: 12px;
+  color: #475467;
+}
+
+.citations-title {
+  font-weight: 600;
+  margin-bottom: 6px;
+  color: #344054;
+}
+
+.citations ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.citations li {
+  margin-bottom: 4px;
+}
+
+.cite-title {
+  display: block;
+  color: #1f2329;
+}
+
+.cite-source {
+  display: block;
+  color: #98a2b3;
+  font-size: 11px;
 }
 
 @keyframes stream-blink {

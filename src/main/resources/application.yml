@@ -55,6 +55,14 @@ app:
       - jpg
       - jpeg
       - txt
+  # 【学习·Iter-5】法规 RAG；enabled=false 可关闭
+  rag:
+    enabled: true
+    top-k: 3
+    max-chunk-chars: 800
+    # DeepSeek 无 OpenAI embedding；默认关，避免启动/上传时无意义探测。有 OpenAI 兼容 embedding 时改为 true
+    embedding-enabled: ${RAG_EMBEDDING_ENABLED:false}
+    embedding-model: ${RAG_EMBEDDING_MODEL:text-embedding-3-small}
   llm:
     # 模型地址 / Key / 模型名由各环境 yml 覆盖（dev 默认 DeepSeek）
     base-url: ${LLM_BASE_URL:}
