@@ -2,7 +2,7 @@
 
 本目录按「操作类型」记录项目搭建与开发过程，采用 **总分结构 + 分步操作**，方便日后复习。
 
-> 最近更新：2026-07-29 — 法律文献知识库（分类上传 / 切片 / 对话引用）已落地。
+> 最近更新：2026-08-04 — 知识库 + RAG 落地；剔除内置语料；补 Bug 05/06 与工作同步 18。
 
 ## 文档索引
 
@@ -24,7 +24,8 @@
 | 14 | [波次C-安全限流与可观测](./14-波次C-安全限流与可观测.md) | 加固落地 | 429 限流、MDC、prod 密钥分层 |
 | 15 | [Iter4材料上传核心技术拆解](./15-Iter4材料上传核心技术拆解.md) | 技术学习 | multipart、存储抽象、权限、与对话衔接 |
 | 16 | [Iter5法规RAG](./16-Iter5法规RAG.md) | 核心业务 | 知识库检索、Prompt 注入、引用展示（已无内置语料） |
-| 17 | [法律文献知识库](./17-法律文献知识库.md) | 核心业务 | 分类上传、切片入库、管理页、与 RAG 合并引用 |
+| 17 | [法律文献知识库](./17-法律文献知识库.md) | 核心业务 | 分类上传、切片入库、管理页、对话引用 |
+| 18 | [工作同步-知识库与RAG](./18-工作同步-知识库与RAG.md) | 日结同步 | 2026-08-04 功能清单、配置、验收与踩坑索引 |
 
 ## Bug 复盘
 
@@ -38,6 +39,8 @@ Bug 解决全过程单独归档，持续更新：
 | 02 | [Cannot find native binding（rolldown）](./bugSaveReview/02-Cannot-find-native-binding-rolldown.md) | Node / Vite8 / 原生依赖 | ✅ 已修复 |
 | 03 | [Gitee 推送 404](./bugSaveReview/03-Gitee-push-404.md) | Git / 远程仓库路径 | ✅ 已修复 |
 | 04 | [JAVA_HOME 与 JDK 版本](./bugSaveReview/04-JAVA_HOME-and-JDK-version.md) | 后端构建环境 | ✅ 已修复 |
+| 05 | [切片向量化失败（DeepSeek）](./bugSaveReview/05-embedding-vectorize-fail-deepseek.md) | RAG / Embedding | ✅ 已修复 |
+| 06 | [RAG 关键词误召回](./bugSaveReview/06-rag-lexical-false-hit.md) | RAG / 检索 | ✅ 已修复 |
 
 ## 阅读约定
 
