@@ -35,6 +35,7 @@ app:
     # 必填：仅环境变量 / 配置中心；泄露即轮换 DeepSeek Key
     api-key: ${DEEPSEEK_API_KEY:${LLM_API_KEY}}
     model: ${DEEPSEEK_MODEL:${LLM_MODEL:deepseek-chat}}
+    crypto-key: ${LLM_CRYPTO_KEY:${JWT_SECRET}}
     max-user-chars: ${LLM_MAX_USER_CHARS:8000}
     max-history-messages: ${LLM_MAX_HISTORY_MESSAGES:20}
     max-context-chars: ${LLM_MAX_CONTEXT_CHARS:16000}

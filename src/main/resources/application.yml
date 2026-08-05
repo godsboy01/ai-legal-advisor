@@ -68,6 +68,8 @@ app:
     base-url: ${LLM_BASE_URL:}
     api-key: ${LLM_API_KEY:}
     model: ${LLM_MODEL:}
+    # Key 落库加密；未设时回落 JWT_SECRET（学习项目），生产建议独立 LLM_CRYPTO_KEY
+    crypto-key: ${LLM_CRYPTO_KEY:${JWT_SECRET:}}
     # 【学习·波次 B】输入 / 上下文 / 输出上限（可按环境覆盖）
     max-user-chars: 8000
     max-history-messages: 20

@@ -31,3 +31,4 @@ app:
     base-url: ${DEEPSEEK_BASE_URL:${LLM_BASE_URL:https://api.deepseek.com}}
     api-key: ${DEEPSEEK_API_KEY:${LLM_API_KEY:}}
     model: ${DEEPSEEK_MODEL:${LLM_MODEL:deepseek-chat}}
+    crypto-key: ${LLM_CRYPTO_KEY:${JWT_SECRET:AiLegalAdvisorDevJwtSecretKey_ChangeMe_32bytes!}}

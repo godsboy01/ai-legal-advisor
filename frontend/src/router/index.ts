@@ -3,6 +3,7 @@ import { useUserStore } from '@/stores/user'
 import ChatView from '@/views/ChatView.vue'
 import HomeView from '@/views/HomeView.vue'
 import LawLibraryView from '@/views/LawLibraryView.vue'
+import LlmWorkbenchView from '@/views/LlmWorkbenchView.vue'
 import LoginView from '@/views/LoginView.vue'
 import RegisterView from '@/views/RegisterView.vue'
 
@@ -26,6 +27,12 @@ const router = createRouter({
       name: 'law-library',
       component: LawLibraryView,
       meta: { requiresAuth: true },
+    },
+    {
+      path: '/workbench',
+      name: 'workbench',
+      component: LlmWorkbenchView,
+      meta: { requiresAuth: true, requiresAdmin: true },
     },
     {
       path: '/login',
@@ -52,6 +59,9 @@ router.beforeEach((to) => {
   }
   if (to.meta.requiresAuth && !userStore.isLoggedIn) {
     return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  if (to.meta.requiresAdmin && !userStore.isAdmin) {
+    return { path: '/' }
   }
   return true
 })

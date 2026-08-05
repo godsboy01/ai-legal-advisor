@@ -1,0 +1,86 @@
+/**
+ * LLM 工作台 API。
+ */
+import request, { getData, type ApiResult } from '@/utils/request'
+
+export interface LlmVendorPreset {
+  code: string
+  label: string
+  defaultBaseUrl: string
+  defaultModel: string
+}
+
+export interface LlmProvider {
+  id: number
+  code: string
+  name: string
+  vendor: string
+  vendorLabel: string
+  baseUrl: string
+  apiKeyMasked: string
+  model: string
+  enabled: boolean
+  isDefault: boolean
+  sortOrder: number
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface LlmProviderOption {
+  id: number | null
+  name: string
+  vendor: string
+  vendorLabel: string
+  model: string
+  isDefault: boolean
+  fallback?: boolean
+}
+
+export interface LlmProviderUpsertPayload {
+  code: string
+  name: string
+  vendor: string
+  baseUrl: string
+  apiKey?: string
+  model: string
+  enabled?: boolean
+  isDefault?: boolean
+  sortOrder?: number
+}
+
+export function fetchLlmPresets() {
+  return getData(request.get<ApiResult<LlmVendorPreset[]>>('/api/v1/llm/providers/presets'))
+}
+
+export function fetchLlmOptions() {
+  return getData(request.get<ApiResult<LlmProviderOption[]>>('/api/v1/llm/providers/options'))
+}
+
+export function fetchLlmProviders() {
+  return getData(request.get<ApiResult<LlmProvider[]>>('/api/v1/llm/providers'))
+}
+
+export function createLlmProvider(payload: LlmProviderUpsertPayload) {
+  return getData(request.post<ApiResult<LlmProvider>>('/api/v1/llm/providers', payload))
+}
+
+export function updateLlmProvider(id: number, payload: LlmProviderUpsertPayload) {
+  return getData(request.put<ApiResult<LlmProvider>>(`/api/v1/llm/providers/${id}`, payload))
+}
+
+export function deleteLlmProvider(id: number) {
+  return getData(request.delete<ApiResult<null>>(`/api/v1/llm/providers/${id}`))
+}
+
+export function setDefaultLlmProvider(id: number) {
+  return getData(request.post<ApiResult<LlmProvider>>(`/api/v1/llm/providers/${id}/default`))
+}
+
+export function testLlmProvider(payload: {
+  providerId?: number
+  baseUrl?: string
+  apiKey?: string
+  model?: string
+}) {
+  return getData(request.post<ApiResult<{ reply: string }>>('/api/v1/llm/providers/test', payload))
+}

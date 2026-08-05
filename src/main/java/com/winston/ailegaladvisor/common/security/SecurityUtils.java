@@ -21,4 +21,13 @@ public final class SecurityUtils {
         }
         return user;
     }
+
+    /** 要求当前用户为 ADMIN。 */
+    public static LoginUserDetails requireAdmin() {
+        LoginUserDetails user = requireLoginUser();
+        if (!"ADMIN".equalsIgnoreCase(user.getRole())) {
+            throw new BusinessException(ResultCode.FORBIDDEN.getCode(), "需要管理员权限");
+        }
+        return user;
+    }
 }

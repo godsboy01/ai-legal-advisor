@@ -46,6 +46,8 @@ public class OpLogAspect {
     private static final int CONTENT_SUMMARY_LEN = 200;
     private static final Pattern PASSWORD_PATTERN =
             Pattern.compile("(?i)(\"password\"\\s*:\\s*\")([^\"]*)(\")");
+    private static final Pattern API_KEY_PATTERN =
+            Pattern.compile("(?i)(\"apiKey\"\\s*:\\s*\")([^\"]*)(\")");
 
     private final OperationLogService operationLogService;
 
@@ -189,7 +191,8 @@ public class OpLogAspect {
         if (json == null || json.isBlank()) {
             return json;
         }
-        return PASSWORD_PATTERN.matcher(json).replaceAll("$1***$3");
+        String masked = PASSWORD_PATTERN.matcher(json).replaceAll("$1***$3");
+        return API_KEY_PATTERN.matcher(masked).replaceAll("$1***$3");
     }
 
     private String truncate(String text) {

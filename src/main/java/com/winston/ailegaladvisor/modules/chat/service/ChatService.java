@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.winston.ailegaladvisor.common.exception.BusinessException;
 import com.winston.ailegaladvisor.common.mdc.MdcUtils;
 import com.winston.ailegaladvisor.common.result.ResultCode;
-import com.winston.ailegaladvisor.integration.llm.LlmClient;
+import com.winston.ailegaladvisor.integration.llm.LlmGateway;
 import com.winston.ailegaladvisor.integration.llm.LlmMessage;
 import com.winston.ailegaladvisor.integration.llm.LlmProperties;
 import com.winston.ailegaladvisor.integration.llm.StreamCancelledException;
@@ -50,7 +50,7 @@ public class ChatService {
 
     private final ChatSessionMapper chatSessionMapper;
     private final ChatMessageMapper chatMessageMapper;
-    private final LlmClient llmClient;
+    private final LlmGateway llmGateway;
     private final LlmProperties llmProperties;
     private final StreamGenerationGuard streamGenerationGuard;
     private final SessionPromptAssembler sessionPromptAssembler;
@@ -60,7 +60,7 @@ public class ChatService {
     public ChatService(
             ChatSessionMapper chatSessionMapper,
             ChatMessageMapper chatMessageMapper,
-            LlmClient llmClient,
+            LlmGateway llmGateway,
             LlmProperties llmProperties,
             StreamGenerationGuard streamGenerationGuard,
             SessionPromptAssembler sessionPromptAssembler,
@@ -68,7 +68,7 @@ public class ChatService {
             @Qualifier("chatStreamExecutor") Executor chatStreamExecutor) {
         this.chatSessionMapper = chatSessionMapper;
         this.chatMessageMapper = chatMessageMapper;
-        this.llmClient = llmClient;
+        this.llmGateway = llmGateway;
         this.llmProperties = llmProperties;
         this.streamGenerationGuard = streamGenerationGuard;
         this.sessionPromptAssembler = sessionPromptAssembler;
@@ -130,7 +130,7 @@ public class ChatService {
             List<LlmMessage> prompt = sessionPromptAssembler.assemble(sessionId, citations);
             log.debug("同步调用 LLM sessionId={} promptMessages={} citations={}",
                     sessionId, prompt.size(), citations.size());
-            String answer = llmClient.chat(prompt);
+            String answer = llmGateway.chat(request.getProviderId(), prompt);
             if (!StringUtils.hasText(answer)) {
                 answer = "暂时没有生成有效回复，请稍后重试。";
             }
@@ -173,7 +173,8 @@ public class ChatService {
 
         try {
             // 【学习·波次 C】异步线程拷贝 MDC，日志仍带 traceId/userId/sessionId
-            chatStreamExecutor.execute(MdcUtils.wrap(() -> runStreamTask(sessionId, content, emitter)));
+            chatStreamExecutor.execute(MdcUtils.wrap(() ->
+                    runStreamTask(sessionId, content, request.getProviderId(), emitter)));
         } catch (RejectedExecutionException ex) {
             streamGenerationGuard.end(sessionId);
             throw new BusinessException(ResultCode.INTERNAL_ERROR.getCode(), "系统繁忙，请稍后重试");
@@ -197,14 +198,14 @@ public class ChatService {
     /**
      * 【学习】异步任务：RAG 检索 → citations 事件 → LLM delta → done（可带 citations）。
      */
-    private void runStreamTask(Long sessionId, String userQuery, SseEmitter emitter) {
+    private void runStreamTask(Long sessionId, String userQuery, Long providerId, SseEmitter emitter) {
         StringBuilder full = new StringBuilder();
         List<LawCitation> citations = List.of();
         try {
             citations = ragFacade.retrieve(userQuery);
             List<LlmMessage> prompt = sessionPromptAssembler.assemble(sessionId, citations);
-            log.debug("流式调用 LLM sessionId={} promptMessages={} citations={} mode={}",
-                    sessionId, prompt.size(), citations.size(), ragFacade.mode());
+            log.debug("流式调用 LLM sessionId={} providerId={} promptMessages={} citations={} mode={}",
+                    sessionId, providerId, prompt.size(), citations.size(), ragFacade.mode());
 
             if (!citations.isEmpty()) {
                 emitter.send(SseEmitter.event()
@@ -213,7 +214,7 @@ public class ChatService {
             }
 
             List<LawCitation> finalCitations = citations;
-            llmClient.streamChat(prompt, delta -> {
+            llmGateway.streamChat(providerId, prompt, delta -> {
                 if (delta == null || delta.isEmpty()) {
                     return;
                 }

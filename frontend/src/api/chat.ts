@@ -138,7 +138,12 @@ export async function streamMessage(
     onError?: (message: string) => void
   },
   signal?: AbortSignal,
+  providerId?: number | null,
 ) {
+  const body: { content: string; providerId?: number } = { content }
+  if (providerId != null) {
+    body.providerId = providerId
+  }
   const response = await fetch(`/api/v1/sessions/${sessionId}/messages/stream`, {
     method: 'POST',
     headers: {
@@ -146,7 +151,7 @@ export async function streamMessage(
       Accept: 'text/event-stream',
       Authorization: `Bearer ${readPersistedToken()}`,
     },
-    body: JSON.stringify({ content }),
+    body: JSON.stringify(body),
     signal,
   })
 

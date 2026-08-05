@@ -34,6 +34,7 @@ import {
   uploadFile,
   type UserFile,
 } from '@/api/file'
+import { fetchLlmOptions, type LlmProviderOption } from '@/api/llm'
 import { useUserStore } from '@/stores/user'
 
 const md = new MarkdownIt({
@@ -62,6 +63,9 @@ const input = ref('')
 const loadingSessions = ref(false)
 const loadingMessages = ref(false)
 const sending = ref(false)
+const llmOptions = ref<LlmProviderOption[]>([])
+/** 0 = yml/服务端默认；>0 = llm_provider.id */
+const selectedProviderId = ref<number>(0)
 /** 当前会话挂载的材料（Iter-4） */
 const sessionFiles = ref<UserFile[]>([])
 const uploading = ref(false)
@@ -338,6 +342,7 @@ const handleSend = async () => {
         },
       },
       controller.signal,
+      selectedProviderId.value > 0 ? selectedProviderId.value : null,
     )
     await loadSessions()
     if (finalStatus === 'CANCELLED') {
@@ -430,7 +435,15 @@ watch(activeSessionId, (id) => {
 })
 
 onMounted(async () => {
+  await userStore.loadProfile().catch(() => undefined)
   await loadSessions()
+  try {
+    llmOptions.value = await fetchLlmOptions()
+    const def = llmOptions.value.find((item) => item.isDefault) || llmOptions.value[0]
+    selectedProviderId.value = def?.id && def.id > 0 ? def.id : 0
+  } catch {
+    llmOptions.value = []
+  }
   // 默认进入空白对话态，不自动建库
   activeSessionId.value = null
   messages.value = []
@@ -485,6 +498,14 @@ onUnmounted(() => {
       </div>
 
       <div class="sidebar-footer">
+        <button
+          v-if="userStore.isAdmin"
+          class="footer-btn"
+          type="button"
+          @click="router.push('/workbench')"
+        >
+          LLM 工作台
+        </button>
         <button class="footer-btn" type="button" @click="router.push('/law-library')">法律文献</button>
         <button class="footer-btn" type="button" @click="router.push('/users')">人员管理</button>
         <button class="footer-btn ghost" type="button" @click="handleLogout">退出登录</button>
@@ -573,6 +594,19 @@ onUnmounted(() => {
           />
           <div class="composer-bar">
             <div class="composer-left">
+              <el-select
+                v-model="selectedProviderId"
+                placeholder="默认模型"
+                class="model-select"
+                :disabled="sending"
+              >
+                <el-option
+                  v-for="item in llmOptions"
+                  :key="item.id == null ? 'fallback' : item.id"
+                  :label="`${item.name} · ${item.model}`"
+                  :value="item.id && item.id > 0 ? item.id : 0"
+                />
+              </el-select>
               <el-upload
                 :show-file-list="false"
                 :http-request="handleUploadRequest"
@@ -895,6 +929,11 @@ onUnmounted(() => {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  flex-wrap: wrap;
+}
+
+.model-select {
+  width: 200px;
 }
 
 .file-strip {

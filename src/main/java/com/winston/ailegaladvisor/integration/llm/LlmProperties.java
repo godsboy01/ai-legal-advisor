@@ -19,6 +19,11 @@ public class LlmProperties {
     private String model = "deepseek-chat";
     private String systemPrompt = "";
 
+    /**
+     * API Key 落库加密密钥；未配时回落 JWT secret（学习项目），生产建议独立 LLM_CRYPTO_KEY。
+     */
+    private String cryptoKey = "";
+
     /** 单条用户输入最大字符数（超限 400） */
     private int maxUserChars = 8000;
     /** 历史消息条数窗口（SUCCESS） */

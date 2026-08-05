@@ -19,6 +19,7 @@ export const useUserStore = defineStore(
     const displayName = computed(
       () => profile.value?.nickname || profile.value?.username || '',
     )
+    const isAdmin = computed(() => (profile.value?.role || '').toUpperCase() === 'ADMIN')
 
     const setSession = (newToken: string, user: UserProfile) => {
       token.value = newToken
@@ -53,6 +54,7 @@ export const useUserStore = defineStore(
       profile,
       isLoggedIn,
       displayName,
+      isAdmin,
       login,
       register,
       loadProfile,
