@@ -22,7 +22,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,7 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 用户上传法律文献的动态知识索引（DB 切片 + 内存检索）。
  * <p>
- * 【学习】切片真相在 MySQL law_chunk；进程内维护关键词/向量索引供对话引用。
+ * 【学习·P1】默认关键词；embedding 可用时做 hybrid：α·向量归一 + β·关键词归一。
  */
 @Slf4j
 @Component
@@ -63,7 +63,7 @@ public class KnowledgeRagStore implements LawRetriever {
                     .eq(LawChunkRecord::getStatus, "ACTIVE")
                     .orderByAsc(LawChunkRecord::getId));
         } catch (Exception ex) {
-            log.warn("【学习】知识库表未就绪，跳过索引加载（请执行 schema_v6_law_knowledge.sql）: {}",
+            log.warn("【学习】知识库表未就绪，跳过索引加载（请执行 schema_v6 / schema_v8）: {}",
                     ex.getMessage());
             return;
         }
@@ -122,73 +122,112 @@ public class KnowledgeRagStore implements LawRetriever {
         if (!StringUtils.hasText(query) || topK <= 0 || chunkMap.isEmpty()) {
             return List.of();
         }
-        if (embeddingReady) {
-            List<LawCitation> vectorHits = retrieveByEmbedding(query, topK);
-            if (!vectorHits.isEmpty()) {
-                return vectorHits;
-            }
+        Map<Long, Double> lexicalScores = scoreLexical(query);
+        if (!embeddingReady) {
+            return takeTopFromRaw(lexicalScores, topK);
         }
-        return retrieveByLexical(query, topK);
+        Map<Long, Double> vectorScores = scoreEmbedding(query, Math.max(topK * 4, 12));
+        if (vectorScores.isEmpty()) {
+            return takeTopFromRaw(lexicalScores, topK);
+        }
+        return takeTopFromHybrid(lexicalScores, vectorScores, topK);
     }
 
-    private List<LawCitation> retrieveByEmbedding(String query, int topK) {
+    private Map<Long, Double> scoreLexical(String query) {
+        Set<String> tokens = LexicalScorer.tokenize(query);
+        Map<Long, Double> scores = new HashMap<>();
+        if (tokens.isEmpty() && !StringUtils.hasText(query)) {
+            return scores;
+        }
+        for (LawChunkRecord row : chunkMap.values()) {
+            double score = LexicalScorer.score(row.getTitle(), row.getContent(), tokens, query);
+            score += LexicalScorer.articleBonus(query, row.getArticleNo());
+            if (score > 0) {
+                scores.put(row.getId(), score);
+            }
+        }
+        return scores;
+    }
+
+    private Map<Long, Double> scoreEmbedding(String query, int maxResults) {
+        Map<Long, Double> scores = new HashMap<>();
         try {
             Embedding q = embeddingModel.embed(query).content();
             EmbeddingSearchResult<TextSegment> result = embeddingStore.search(EmbeddingSearchRequest.builder()
                     .queryEmbedding(q)
-                    .maxResults(topK)
+                    .maxResults(maxResults)
                     .build());
-            List<LawCitation> citations = new ArrayList<>();
             for (EmbeddingMatch<TextSegment> match : result.matches()) {
                 TextSegment segment = match.embedded();
                 if (segment == null || segment.metadata() == null) {
                     continue;
                 }
-                String id = segment.metadata().getString("id");
-                Long chunkId = parseLong(id);
-                LawChunkRecord row = chunkId == null ? null : chunkMap.get(chunkId);
-                if (row == null) {
-                    citations.add(new LawCitation(
-                            id,
-                            segment.metadata().getString("title"),
-                            segment.metadata().getString("source"),
-                            segment.text(),
-                            match.score() == null ? 0D : match.score().doubleValue()));
-                } else {
-                    citations.add(toCitation(row, match.score() == null ? 0D : match.score().doubleValue()));
+                Long chunkId = parseLong(segment.metadata().getString("id"));
+                if (chunkId == null || !chunkMap.containsKey(chunkId)) {
+                    continue;
+                }
+                double score = match.score() == null ? 0D : match.score().doubleValue();
+                if (score > 0) {
+                    scores.put(chunkId, score);
                 }
             }
-            return List.copyOf(citations);
         } catch (Exception ex) {
             log.warn("知识库向量检索失败，降级关键词: {}", ex.getMessage());
-            return List.of();
         }
+        return scores;
     }
 
-    private List<LawCitation> retrieveByLexical(String query, int topK) {
-        Set<String> tokens = LexicalScorer.tokenize(query);
-        if (tokens.isEmpty()) {
-            return List.of();
+    private List<LawCitation> takeTopFromHybrid(
+            Map<Long, Double> lexicalScores,
+            Map<Long, Double> vectorScores,
+            int topK) {
+        double lexMax = maxValue(lexicalScores);
+        double vecMax = maxValue(vectorScores);
+        double alpha = clampWeight(ragProperties.getHybridVectorWeight());
+        double beta = clampWeight(ragProperties.getHybridLexicalWeight());
+        double sum = alpha + beta;
+        if (sum <= 0) {
+            alpha = 0.65;
+            beta = 0.35;
+            sum = 1.0;
         }
-        List<LawCitation> scored = new ArrayList<>();
-        for (LawChunkRecord row : chunkMap.values()) {
-            double score = LexicalScorer.score(row.getTitle(), row.getContent(), tokens, query);
-            if (score > 0) {
-                scored.add(toCitation(row, score));
+        alpha /= sum;
+        beta /= sum;
+
+        Map<Long, Double> merged = new HashMap<>();
+        for (Long id : unionKeys(lexicalScores, vectorScores)) {
+            double lexNorm = lexMax > 0 ? lexicalScores.getOrDefault(id, 0D) / lexMax : 0D;
+            double vecNorm = vecMax > 0 ? vectorScores.getOrDefault(id, 0D) / vecMax : 0D;
+            double finalScore = alpha * vecNorm + beta * lexNorm;
+            if (finalScore > 0) {
+                merged.put(id, finalScore);
             }
         }
-        scored.sort(Comparator.comparingDouble(LawCitation::score).reversed());
-        if (scored.isEmpty()) {
+        return takeTopFromRaw(merged, topK);
+    }
+
+    private List<LawCitation> takeTopFromRaw(Map<Long, Double> scores, int topK) {
+        if (scores.isEmpty()) {
             return List.of();
         }
-        double max = scored.get(0).score();
-        List<LawCitation> filtered = scored.stream()
-                .filter(c -> LexicalScorer.passRelativeThreshold(c.score(), max))
-                .toList();
-        if (filtered.size() > topK) {
-            return List.copyOf(filtered.subList(0, topK));
+        List<Map.Entry<Long, Double>> ranked = new ArrayList<>(scores.entrySet());
+        ranked.sort(Map.Entry.<Long, Double>comparingByValue().reversed());
+        double max = ranked.get(0).getValue();
+        List<LawCitation> citations = new ArrayList<>();
+        for (Map.Entry<Long, Double> entry : ranked) {
+            if (!LexicalScorer.passRelativeThreshold(entry.getValue(), max)) {
+                continue;
+            }
+            LawChunkRecord row = chunkMap.get(entry.getKey());
+            if (row == null) {
+                continue;
+            }
+            citations.add(toCitation(row, entry.getValue()));
+            if (citations.size() >= topK) {
+                break;
+            }
         }
-        return List.copyOf(filtered);
+        return List.copyOf(citations);
     }
 
     private void initEmbeddingModel() {
@@ -197,21 +236,24 @@ public class KnowledgeRagStore implements LawRetriever {
             log.info("知识库向量已关闭 app.rag.embedding-enabled=false，使用关键词检索");
             return;
         }
-        if (!llmProperties.hasApiKey()) {
+        String apiKey = resolveEmbeddingApiKey();
+        String baseUrl = resolveEmbeddingBaseUrl();
+        if (!StringUtils.hasText(apiKey)) {
             embeddingReady = false;
+            log.info("知识库向量未配置 API Key（app.rag.embedding-api-key / app.llm.api-key），使用关键词检索");
             return;
         }
         try {
             embeddingModel = OpenAiEmbeddingModel.builder()
-                    .apiKey(llmProperties.getApiKey())
-                    .baseUrl(LlmModelConfig.normalizeBaseUrl(llmProperties.getBaseUrl()))
+                    .apiKey(apiKey)
+                    .baseUrl(LlmModelConfig.normalizeBaseUrl(baseUrl))
                     .modelName(ragProperties.getEmbeddingModel())
                     .timeout(Duration.ofSeconds(60))
                     .build();
             // 【学习】仅 builder 成功不够：DeepSeek 等厂商常无 embedding，必须探测一次
             embeddingModel.embed("probe").content();
             embeddingReady = true;
-            log.info("知识库向量模型可用 model={}", ragProperties.getEmbeddingModel());
+            log.info("知识库向量模型可用 model={} baseUrl={}", ragProperties.getEmbeddingModel(), baseUrl);
         } catch (Exception ex) {
             embeddingReady = false;
             embeddingModel = null;
@@ -219,6 +261,20 @@ public class KnowledgeRagStore implements LawRetriever {
                     ex.getClass().getSimpleName(),
                     StringUtils.hasText(ex.getMessage()) ? ex.getMessage() : "无错误信息");
         }
+    }
+
+    private String resolveEmbeddingApiKey() {
+        if (StringUtils.hasText(ragProperties.getEmbeddingApiKey())) {
+            return ragProperties.getEmbeddingApiKey().trim();
+        }
+        return llmProperties.getApiKey();
+    }
+
+    private String resolveEmbeddingBaseUrl() {
+        if (StringUtils.hasText(ragProperties.getEmbeddingBaseUrl())) {
+            return ragProperties.getEmbeddingBaseUrl().trim();
+        }
+        return llmProperties.getBaseUrl();
     }
 
     private void addEmbedding(LawChunkRecord row) {
@@ -231,7 +287,12 @@ public class KnowledgeRagStore implements LawRetriever {
             metadata.put("title", nullToEmpty(row.getTitle()));
             metadata.put("source", nullToEmpty(row.getSource()));
             metadata.put("documentId", String.valueOf(row.getDocumentId()));
-            TextSegment segment = TextSegment.from(nullToEmpty(row.getContent()), metadata);
+            if (StringUtils.hasText(row.getArticleNo())) {
+                metadata.put("articleNo", row.getArticleNo());
+            }
+            // 向量文本带上标题/条号，利于「第×条」语义命中
+            String embedText = buildEmbedText(row);
+            TextSegment segment = TextSegment.from(embedText, metadata);
             Embedding embedding = embeddingModel.embed(segment).content();
             embeddingStore.add(embedding, segment);
         } catch (Exception ex) {
@@ -244,6 +305,21 @@ public class KnowledgeRagStore implements LawRetriever {
         }
     }
 
+    private static String buildEmbedText(LawChunkRecord row) {
+        StringBuilder sb = new StringBuilder();
+        if (StringUtils.hasText(row.getTitle())) {
+            sb.append(row.getTitle()).append('\n');
+        }
+        if (StringUtils.hasText(row.getArticleNo())) {
+            sb.append(row.getArticleNo()).append('\n');
+        }
+        if (StringUtils.hasText(row.getChapterPath())) {
+            sb.append(row.getChapterPath()).append('\n');
+        }
+        sb.append(nullToEmpty(row.getContent()));
+        return sb.toString();
+    }
+
     private static LawCitation toCitation(LawChunkRecord row, double score) {
         return new LawCitation(
                 "doc-" + row.getDocumentId() + "#" + row.getChunkIndex(),
@@ -251,6 +327,28 @@ public class KnowledgeRagStore implements LawRetriever {
                 row.getSource(),
                 row.getContent(),
                 score);
+    }
+
+    private static double maxValue(Map<Long, Double> scores) {
+        return scores.values().stream().mapToDouble(Double::doubleValue).max().orElse(0D);
+    }
+
+    private static double clampWeight(double value) {
+        if (Double.isNaN(value) || value < 0) {
+            return 0D;
+        }
+        return value;
+    }
+
+    private static Set<Long> unionKeys(Map<Long, Double> a, Map<Long, Double> b) {
+        Map<Long, Boolean> keys = new HashMap<>();
+        for (Long id : a.keySet()) {
+            keys.put(id, Boolean.TRUE);
+        }
+        for (Long id : b.keySet()) {
+            keys.put(id, Boolean.TRUE);
+        }
+        return keys.keySet();
     }
 
     private static Long parseLong(String value) {

@@ -17,6 +17,9 @@ export interface LawChunk {
   title: string
   source: string
   content: string
+  articleNo?: string | null
+  chapterPath?: string | null
+  chunkKind?: string | null
 }
 
 export interface LawDocument {
@@ -66,4 +69,13 @@ export function uploadLawDocument(file: File, category: string, title?: string) 
 
 export function deleteLawDocument(id: number) {
   return getData(request.delete<ApiResult<null>>(`/api/v1/knowledge/documents/${id}`))
+}
+
+/** ADMIN：按法条策略重新切片 */
+export function rechunkLawDocument(id: number) {
+  return getData(
+    request.post<ApiResult<LawDocument>>(`/api/v1/knowledge/documents/${id}/rechunk`, null, {
+      timeout: 180_000,
+    }),
+  )
 }

@@ -71,6 +71,14 @@ public class LawKnowledgeController {
         return Result.ok(lawKnowledgeService.upload(user.getId(), file, category, title));
     }
 
+    @OpLog(module = "法律知识库", action = "重新切片")
+    @Operation(summary = "按法条策略重新切片（ADMIN；保留原文件）")
+    @PostMapping("/{id}/rechunk")
+    public Result<LawDocumentResponse> rechunk(@PathVariable("id") Long id) {
+        SecurityUtils.requireAdmin();
+        return Result.ok(lawKnowledgeService.rechunk(id));
+    }
+
     @OpLog(module = "法律知识库", action = "删除文献")
     @Operation(summary = "删除文献及其切片")
     @DeleteMapping("/{id}")

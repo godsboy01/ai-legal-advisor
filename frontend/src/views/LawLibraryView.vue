@@ -8,6 +8,7 @@ import {
   fetchLawDocumentDetail,
   fetchLawDocuments,
   formatFileSize,
+  rechunkLawDocument,
   uploadLawDocument,
   type LawCategory,
   type LawDocument,
@@ -17,6 +18,7 @@ import { useUserStore } from '@/stores/user'
 const userStore = useUserStore()
 const loading = ref(false)
 const uploading = ref(false)
+const rechunking = ref(false)
 const categories = ref<LawCategory[]>([])
 const documents = ref<LawDocument[]>([])
 const filterCategory = ref('')
@@ -102,6 +104,29 @@ const handleDelete = async (row: LawDocument) => {
   await loadDocuments()
 }
 
+const handleRechunk = async (row: LawDocument) => {
+  await ElMessageBox.confirm(
+    `确认按法条策略重新切片「${row.title}」？将替换现有切片并重建检索索引。`,
+    '重新切片',
+    {
+      type: 'warning',
+      confirmButtonText: '重切',
+      cancelButtonText: '取消',
+    },
+  )
+  rechunking.value = true
+  try {
+    const updated = await rechunkLawDocument(row.id)
+    ElMessage.success(`已重切为 ${updated.chunkCount} 个切片`)
+    if (detailVisible.value && detail.value?.id === row.id) {
+      detail.value = updated
+    }
+    await loadDocuments()
+  } finally {
+    rechunking.value = false
+  }
+}
+
 onMounted(() => {
   void userStore.loadProfile().catch(() => undefined)
   void loadCategories().then(loadDocuments)
@@ -111,7 +136,7 @@ onMounted(() => {
 <template>
   <AppPageShell
     title="法律文献知识库"
-    subtitle="按分类上传法规/案例文本，系统自动切片并进入检索索引；对话时可引用为参考依据。"
+    subtitle="按分类上传法规/案例文本；优先按「第×条」切片入库，对话时可引用为参考依据。"
   >
     <el-card class="card" shadow="never">
       <template #header>分类上传</template>
@@ -189,9 +214,18 @@ onMounted(() => {
         </el-table-column>
         <el-table-column prop="chunkCount" label="切片" width="72" />
         <el-table-column prop="createdAt" label="上传时间" min-width="160" />
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">查看</el-button>
+            <el-button
+              v-if="userStore.isAdmin"
+              link
+              type="warning"
+              :loading="rechunking"
+              @click="handleRechunk(row)"
+            >
+              重切
+            </el-button>
             <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -207,7 +241,11 @@ onMounted(() => {
           </p>
           <div v-for="chunk in detail.chunks || []" :key="chunk.id" class="chunk">
             <div class="chunk-title">{{ chunk.title }}</div>
-            <div class="chunk-source">{{ chunk.source }}</div>
+            <div class="chunk-source">
+              {{ chunk.source }}
+              <template v-if="chunk.chunkKind"> · {{ chunk.chunkKind }}</template>
+              <template v-if="chunk.articleNo"> · {{ chunk.articleNo }}</template>
+            </div>
             <pre class="chunk-body">{{ chunk.content }}</pre>
           </div>
           <el-empty v-if="!(detail.chunks && detail.chunks.length)" description="暂无切片" />

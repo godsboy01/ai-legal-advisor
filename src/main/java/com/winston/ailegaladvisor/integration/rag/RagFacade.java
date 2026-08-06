@@ -34,8 +34,8 @@ public class RagFacade {
             log.info("【学习·Iter-5】RAG 已关闭 app.rag.enabled=false");
             return;
         }
-        mode = knowledgeRagStore.isEmbeddingReady() ? "embedding+lexical" : "lexical";
-        log.info("【学习·Iter-5】RAG 索引就绪 knowledgeChunks={} mode={}",
+        mode = knowledgeRagStore.isEmbeddingReady() ? "hybrid" : "lexical";
+        log.info("【学习·P1】RAG 索引就绪 knowledgeChunks={} mode={}",
                 knowledgeRagStore.size(), mode);
     }
 

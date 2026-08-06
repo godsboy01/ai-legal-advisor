@@ -16,7 +16,8 @@ import com.winston.ailegaladvisor.modules.knowledge.entity.LawDocument;
 import com.winston.ailegaladvisor.modules.knowledge.mapper.LawChunkMapper;
 import com.winston.ailegaladvisor.modules.knowledge.mapper.LawDocumentMapper;
 import com.winston.ailegaladvisor.modules.knowledge.support.DocumentTextExtractor;
-import com.winston.ailegaladvisor.modules.knowledge.support.TextChunker;
+import com.winston.ailegaladvisor.modules.knowledge.support.LawArticleChunker;
+import com.winston.ailegaladvisor.modules.knowledge.support.LawChunkPiece;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -48,7 +49,7 @@ public class LawKnowledgeService {
     private final LawChunkMapper lawChunkMapper;
     private final FileStorage fileStorage;
     private final DocumentTextExtractor textExtractor;
-    private final TextChunker textChunker;
+    private final LawArticleChunker lawArticleChunker;
     private final KnowledgeRagStore knowledgeRagStore;
     private final RagProperties ragProperties;
 
@@ -131,12 +132,6 @@ public class LawKnowledgeService {
             throw new BusinessException(ResultCode.BAD_REQUEST.getCode(), "未提取到有效文本，请检查文件内容");
         }
 
-        int chunkSize = Math.max(400, ragProperties.getMaxChunkChars());
-        List<String> pieces = textChunker.chunk(plainText, chunkSize, chunkSize / 5);
-        if (pieces.isEmpty()) {
-            throw new BusinessException(ResultCode.BAD_REQUEST.getCode(), "切片结果为空");
-        }
-
         LawDocument doc = new LawDocument();
         doc.setUserId(userId);
         doc.setTitle(truncate(docTitle, 255));
@@ -145,28 +140,50 @@ public class LawKnowledgeService {
         doc.setContentType(contentType);
         doc.setSizeBytes(stored.sizeBytes());
         doc.setStorageKey(stored.storageKey());
-        doc.setChunkCount(pieces.size());
+        doc.setChunkCount(0);
         doc.setStatus("ACTIVE");
         doc.setCreatedAt(LocalDateTime.now());
         lawDocumentMapper.insert(doc);
 
-        String source = category.getLabel() + " · " + doc.getOriginalName();
-        List<LawChunkRecord> records = new ArrayList<>();
-        for (int i = 0; i < pieces.size(); i++) {
-            LawChunkRecord chunk = new LawChunkRecord();
-            chunk.setDocumentId(doc.getId());
-            chunk.setChunkIndex(i);
-            chunk.setTitle(doc.getTitle() + "（片段" + (i + 1) + "）");
-            chunk.setSource(source);
-            chunk.setContent(pieces.get(i));
-            chunk.setStatus("ACTIVE");
-            chunk.setCreatedAt(LocalDateTime.now());
-            lawChunkMapper.insert(chunk);
-            records.add(chunk);
+        try {
+            List<LawChunkRecord> records = persistChunks(doc, category, plainText);
+            knowledgeRagStore.upsertChunks(records);
+            log.info("法律文献已入库 documentId={} chunks={} category={}", doc.getId(), records.size(), category);
+            return detail(doc.getId(), false);
+        } catch (RuntimeException ex) {
+            try {
+                fileStorage.delete(stored.storageKey());
+            } catch (Exception ignored) {
+                // ignore
+            }
+            throw ex;
         }
+    }
+
+    /**
+     * 按 P1 法条策略重新切片（保留原文件，替换 ACTIVE 切片并重建索引）。
+     */
+    @Transactional
+    public LawDocumentResponse rechunk(Long id) {
+        LawDocument doc = requireActive(id);
+        LawCategory category = LawCategory.fromCode(doc.getCategory()).orElse(null);
+        String plainText;
+        try (InputStream in = fileStorage.open(doc.getStorageKey())) {
+            plainText = textExtractor.extract(in, doc.getOriginalName(), doc.getContentType());
+        } catch (Exception ex) {
+            throw new BusinessException(ResultCode.BAD_REQUEST.getCode(), "无法重新解析文献：" + ex.getMessage());
+        }
+        if (!StringUtils.hasText(plainText) || plainText.length() < 20) {
+            throw new BusinessException(ResultCode.BAD_REQUEST.getCode(), "未提取到有效文本，无法重切");
+        }
+
+        softDeleteChunks(doc.getId());
+        knowledgeRagStore.removeByDocumentId(doc.getId());
+
+        List<LawChunkRecord> records = persistChunks(doc, category, plainText);
         knowledgeRagStore.upsertChunks(records);
-        log.info("法律文献已入库 documentId={} chunks={} category={}", doc.getId(), records.size(), category);
-        return detail(doc.getId(), false);
+        log.info("法律文献已重切 documentId={} chunks={}", doc.getId(), records.size());
+        return detail(doc.getId(), true);
     }
 
     @Transactional
@@ -178,19 +195,83 @@ public class LawKnowledgeService {
         }
         doc.setStatus("DELETED");
         lawDocumentMapper.updateById(doc);
-        List<LawChunkRecord> chunks = lawChunkMapper.selectList(new LambdaQueryWrapper<LawChunkRecord>()
-                .eq(LawChunkRecord::getDocumentId, id)
-                .eq(LawChunkRecord::getStatus, "ACTIVE"));
-        for (LawChunkRecord chunk : chunks) {
-            chunk.setStatus("DELETED");
-            lawChunkMapper.updateById(chunk);
-        }
+        softDeleteChunks(id);
         knowledgeRagStore.removeByDocumentId(id);
         try {
             fileStorage.delete(doc.getStorageKey());
         } catch (Exception ex) {
             log.warn("删除文献物理文件失败 id={}: {}", id, ex.getMessage());
         }
+    }
+
+    private List<LawChunkRecord> persistChunks(LawDocument doc, LawCategory category, String plainText) {
+        int chunkSize = Math.max(400, ragProperties.getMaxChunkChars());
+        List<LawChunkPiece> pieces = lawArticleChunker.chunk(plainText, chunkSize, chunkSize / 5);
+        if (pieces.isEmpty()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST.getCode(), "切片结果为空");
+        }
+
+        String categoryLabel = category != null ? category.getLabel() : doc.getCategory();
+        String source = categoryLabel + " · " + doc.getOriginalName();
+        List<LawChunkRecord> records = new ArrayList<>();
+        int windowOrdinal = 0;
+        for (int i = 0; i < pieces.size(); i++) {
+            LawChunkPiece piece = pieces.get(i);
+            Integer windowNo = null;
+            if (!StringUtils.hasText(piece.articleNo())) {
+                windowOrdinal++;
+                windowNo = windowOrdinal;
+            }
+            LawChunkRecord chunk = new LawChunkRecord();
+            chunk.setDocumentId(doc.getId());
+            chunk.setChunkIndex(i);
+            chunk.setTitle(buildChunkTitle(doc.getTitle(), piece, windowNo));
+            chunk.setSource(buildSource(source, piece));
+            chunk.setContent(piece.content());
+            chunk.setArticleNo(piece.articleNo());
+            chunk.setChapterPath(piece.chapterPath());
+            chunk.setChunkKind(StringUtils.hasText(piece.chunkKind()) ? piece.chunkKind() : "WINDOW");
+            chunk.setStatus("ACTIVE");
+            chunk.setCreatedAt(LocalDateTime.now());
+            lawChunkMapper.insert(chunk);
+            records.add(chunk);
+        }
+
+        doc.setChunkCount(records.size());
+        lawDocumentMapper.updateById(doc);
+        return records;
+    }
+
+    private void softDeleteChunks(Long documentId) {
+        List<LawChunkRecord> chunks = lawChunkMapper.selectList(new LambdaQueryWrapper<LawChunkRecord>()
+                .eq(LawChunkRecord::getDocumentId, documentId)
+                .eq(LawChunkRecord::getStatus, "ACTIVE"));
+        for (LawChunkRecord chunk : chunks) {
+            chunk.setStatus("DELETED");
+            lawChunkMapper.updateById(chunk);
+        }
+    }
+
+    private static String buildChunkTitle(String docTitle, LawChunkPiece piece, Integer windowOrdinal) {
+        String base = StringUtils.hasText(docTitle) ? docTitle : "文献";
+        if (StringUtils.hasText(piece.articleNo())) {
+            if (StringUtils.hasText(piece.chapterPath())) {
+                return truncate(base + " · " + piece.chapterPath() + " · " + piece.articleNo(), 255);
+            }
+            return truncate(base + " · " + piece.articleNo(), 255);
+        }
+        int ordinal = windowOrdinal == null ? 1 : windowOrdinal;
+        return truncate(base + "（片段" + ordinal + "）", 255);
+    }
+
+    private static String buildSource(String baseSource, LawChunkPiece piece) {
+        if (StringUtils.hasText(piece.chapterPath()) && StringUtils.hasText(piece.articleNo())) {
+            return truncate(baseSource + " · " + piece.chapterPath() + " · " + piece.articleNo(), 512);
+        }
+        if (StringUtils.hasText(piece.articleNo())) {
+            return truncate(baseSource + " · " + piece.articleNo(), 512);
+        }
+        return baseSource;
     }
 
     private LawDocument requireActive(Long id) {
@@ -224,6 +305,9 @@ public class LawKnowledgeService {
         response.setTitle(chunk.getTitle());
         response.setSource(chunk.getSource());
         response.setContent(chunk.getContent());
+        response.setArticleNo(chunk.getArticleNo());
+        response.setChapterPath(chunk.getChapterPath());
+        response.setChunkKind(chunk.getChunkKind());
         return response;
     }
 

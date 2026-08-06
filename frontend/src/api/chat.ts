@@ -32,11 +32,13 @@ export interface ChatMessage {
   citations?: LawCitation[]
 }
 
-/** Iter-5 法规引用摘要 */
+/** Iter-5 法规引用（含可查看原文） */
 export interface LawCitation {
   id: string
   title: string
   source: string
+  /** 命中切片正文，供点击查看 */
+  content?: string
 }
 
 export function fetchSessions() {

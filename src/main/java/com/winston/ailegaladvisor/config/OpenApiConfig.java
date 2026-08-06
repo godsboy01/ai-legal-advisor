@@ -17,8 +17,8 @@ public class OpenApiConfig {
     public OpenAPI openAPI() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("AiLegalAdvisor API")
-                        .description("AI 法律顾问接口文档")
+                        .title("法律顾问 API")
+                        .description("法律顾问接口文档")
                         .version("v1"))
                 .components(new Components().addSecuritySchemes(
                         "bearerAuth",

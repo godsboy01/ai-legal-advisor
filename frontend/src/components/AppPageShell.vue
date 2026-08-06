@@ -29,9 +29,12 @@ const handleLogout = async () => {
           返回咨询
         </el-button>
         <div class="divider" />
-        <div>
-          <div class="brand" @click="goChat">AiLegalAdvisor</div>
-          <div class="page-title">{{ title }}</div>
+        <div class="brand-block" @click="goChat">
+          <img class="brand-logo" src="/logo.svg" alt="法律顾问" width="28" height="28" />
+          <div>
+            <div class="brand">法律顾问</div>
+            <div class="page-title">{{ title }}</div>
+          </div>
         </div>
       </div>
       <div class="right">
@@ -91,10 +94,21 @@ const handleLogout = async () => {
   background: rgba(255, 255, 255, 0.2);
 }
 
+.brand-block {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.brand-logo {
+  flex-shrink: 0;
+  border-radius: 6px;
+}
+
 .brand {
   font-size: 12px;
   opacity: 0.75;
-  cursor: pointer;
 }
 
 .page-title {

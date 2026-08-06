@@ -9,4 +9,7 @@ public class LawChunkResponse {
     private String title;
     private String source;
     private String content;
+    private String articleNo;
+    private String chapterPath;
+    private String chunkKind;
 }

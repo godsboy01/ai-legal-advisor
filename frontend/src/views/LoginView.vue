@@ -37,7 +37,13 @@ const handleLogin = async () => {
   <div class="auth-page">
     <el-card class="auth-card">
       <template #header>
-        <div class="title">登录 · AiLegalAdvisor</div>
+        <div class="brand-head">
+          <img src="/logo.svg" alt="法律顾问" width="36" height="36" />
+          <div>
+            <div class="product">法律顾问</div>
+            <div class="title">登录账号</div>
+          </div>
+        </div>
       </template>
       <el-form label-width="72px" @submit.prevent>
         <el-form-item label="用户名">
@@ -74,7 +80,19 @@ const handleLogin = async () => {
   width: min(420px, 100%);
 }
 
+.brand-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.product {
+  font-size: 13px;
+  color: #667085;
+}
+
 .title {
+  margin-top: 2px;
   font-size: 18px;
   font-weight: 600;
 }

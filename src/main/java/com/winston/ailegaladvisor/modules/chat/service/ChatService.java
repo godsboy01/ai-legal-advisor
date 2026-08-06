@@ -1,5 +1,6 @@
 package com.winston.ailegaladvisor.modules.chat.service;
 
+import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.winston.ailegaladvisor.common.exception.BusinessException;
 import com.winston.ailegaladvisor.common.mdc.MdcUtils;
@@ -29,10 +30,12 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.stream.Collectors;
 
 /**
  * 咨询会话业务。
@@ -270,15 +273,30 @@ public class ChatService {
         }
     }
 
+    /**
+     * 下发引用摘要（含正文，供前端点击查看原文）。
+     * <p>
+     * 【学习】Spring Boot 4 默认 Jackson 3，不再自动暴露 com.fasterxml ObjectMapper Bean，
+     * 此处用 Hutool JSONUtil，与 OpLog 等模块一致。
+     */
     private String toCitationsJson(List<LawCitation> citations) {
         if (citations == null || citations.isEmpty()) {
             return "[]";
         }
-        return citations.stream()
-                .map(c -> "{\"id\":\"" + sanitizeJson(c.id())
-                        + "\",\"title\":\"" + sanitizeJson(c.title())
-                        + "\",\"source\":\"" + sanitizeJson(c.source()) + "\"}")
-                .collect(Collectors.joining(",", "[", "]"));
+        List<Map<String, String>> rows = new ArrayList<>();
+        for (LawCitation c : citations) {
+            Map<String, String> row = new LinkedHashMap<>();
+            row.put("id", nullToEmpty(c.id()));
+            row.put("title", nullToEmpty(c.title()));
+            row.put("source", nullToEmpty(c.source()));
+            row.put("content", nullToEmpty(c.content()));
+            rows.add(row);
+        }
+        return JSONUtil.toJsonStr(rows);
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
     }
 
     private void finishCancelled(Long sessionId, SseEmitter emitter, String partial) {

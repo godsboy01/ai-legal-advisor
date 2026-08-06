@@ -93,6 +93,22 @@ final class LexicalScorer {
         return score >= maxScore * ratio;
     }
 
+    /**
+     * 用户问句点名「第×条」且切片带同条号时加权，利于精确召回。
+     */
+    static double articleBonus(String rawQuery, String articleNo) {
+        if (!StringUtils.hasText(rawQuery) || !StringUtils.hasText(articleNo)) {
+            return 0;
+        }
+        String q = rawQuery.trim();
+        String article = articleNo.trim();
+        if (q.contains(article)) {
+            return 18;
+        }
+        // 问句写「第703条」、库中存「第七百零三条」时不做汉字换算，留给向量侧；此处仅精确包含
+        return 0;
+    }
+
     private static double tokenWeight(String token) {
         if (WEAK_TOKENS.contains(token)) {
             return 0.15;

@@ -30,6 +30,18 @@ public class LawChunkRecord {
 
     private String content;
 
+    /** 法条号，如「第七百零三条」 */
+    @TableField("article_no")
+    private String articleNo;
+
+    /** 编/章/节路径 */
+    @TableField("chapter_path")
+    private String chapterPath;
+
+    /** ARTICLE / ARTICLE_PART / WINDOW */
+    @TableField("chunk_kind")
+    private String chunkKind;
+
     private String status;
 
     @TableField("created_at")

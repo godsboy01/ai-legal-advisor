@@ -73,11 +73,13 @@ SHOW VARIABLES LIKE 'version';
 
 ### 5.1 类型：建库建表
 
-脚本位置：`src/main/resources/db/schema.sql`
+脚本位置：`src/main/resources/db/schema.sql`（**全量建表**：用户 / 会话 / 日志 / 材料 / 知识库 / LLM）
 
 ```bash
 mysql -uroot -p123456 < src/main/resources/db/schema.sql
 ```
+
+存量增量脚本说明见 `src/main/resources/db/README.md`。
 
 会创建：
 

@@ -82,6 +82,15 @@ const streamAbortController = ref<AbortController | null>(null)
 const messagePanel = ref<HTMLElement | null>(null)
 const sidebarCollapsed = ref(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1')
 
+/** 参考依据原文抽屉 */
+const citationDrawerVisible = ref(false)
+const activeCitation = ref<LawCitation | null>(null)
+
+const openCitation = (citation: LawCitation) => {
+  activeCitation.value = citation
+  citationDrawerVisible.value = true
+}
+
 const showEmptyState = computed(() => messages.value.length === 0 && !sending.value)
 
 const assistantDisplayContent = (msg: ChatMessage) => {
@@ -465,8 +474,11 @@ onUnmounted(() => {
           <el-icon :size="18"><Fold /></el-icon>
         </button>
         <div class="brand-row">
-          <div class="brand">AiLegalAdvisor</div>
-          <div class="user">{{ userStore.displayName }}</div>
+          <img class="brand-logo" src="/logo.svg" alt="法律顾问" width="32" height="32" />
+          <div>
+            <div class="brand">法律顾问</div>
+            <div class="user">{{ userStore.displayName }}</div>
+          </div>
         </div>
       </div>
 
@@ -521,8 +533,8 @@ onUnmounted(() => {
 
       <div ref="messagePanel" v-loading="loadingMessages" class="main-body">
         <section v-if="showEmptyState" class="hero">
-          <h1>我是 AiLegalAdvisor</h1>
-          <p>可以帮你梳理法律问题、分析风险点，并给出一般性建议（已接入 LangChain4j）。</p>
+          <h1>我是法律顾问</h1>
+          <p>可以帮你梳理法律问题、分析风险点，并给出一般性建议。</p>
           <div class="chips">
             <button
               v-for="item in examplePrompts"
@@ -561,8 +573,11 @@ onUnmounted(() => {
                 <div class="citations-title">参考依据</div>
                 <ul>
                   <li v-for="c in msg.citations" :key="c.id">
-                    <span class="cite-title">{{ c.title }}</span>
-                    <span class="cite-source">{{ c.source }}</span>
+                    <button class="cite-btn" type="button" @click="openCitation(c)">
+                      <span class="cite-title">{{ c.title }}</span>
+                      <span class="cite-source">{{ c.source }}</span>
+                      <span class="cite-action">查看原文</span>
+                    </button>
                   </li>
                 </ul>
               </div>
@@ -588,7 +603,7 @@ onUnmounted(() => {
             type="textarea"
             :autosize="{ minRows: 2, maxRows: 6 }"
             resize="none"
-            placeholder="给 AiLegalAdvisor 发送消息"
+            placeholder="给法律顾问发送消息"
             :disabled="sending"
             @keydown.enter.exact.prevent="handleSend"
           />
@@ -635,6 +650,19 @@ onUnmounted(() => {
         <div class="disclaimer">内容仅供一般性参考，不构成正式法律意见</div>
       </footer>
     </main>
+
+    <el-drawer
+      v-model="citationDrawerVisible"
+      title="引用原文"
+      size="480px"
+      destroy-on-close
+    >
+      <template v-if="activeCitation">
+        <h3 class="cite-drawer-title">{{ activeCitation.title }}</h3>
+        <p class="cite-drawer-source">{{ activeCitation.source }}</p>
+        <pre class="cite-drawer-body">{{ activeCitation.content || '暂无原文内容' }}</pre>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
@@ -702,6 +730,14 @@ onUnmounted(() => {
   flex: 1;
   min-width: 0;
   padding: 2px 4px 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-logo {
+  flex-shrink: 0;
+  border-radius: 8px;
 }
 
 .brand {
@@ -1023,22 +1059,71 @@ onUnmounted(() => {
 
 .citations ul {
   margin: 0;
-  padding-left: 16px;
+  padding: 0;
+  list-style: none;
 }
 
 .citations li {
-  margin-bottom: 4px;
+  margin-bottom: 6px;
+}
+
+.cite-btn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fafbfc;
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.cite-btn:hover {
+  border-color: #b7c4d8;
+  background: #f3f6fa;
 }
 
 .cite-title {
   display: block;
   color: #1f2329;
+  font-weight: 600;
 }
 
 .cite-source {
   display: block;
+  margin-top: 2px;
   color: #98a2b3;
   font-size: 11px;
+}
+
+.cite-action {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #3b6fd8;
+}
+
+.cite-drawer-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.cite-drawer-source {
+  margin: 0 0 16px;
+  color: #667085;
+  font-size: 13px;
+}
+
+.cite-drawer-body {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #1f2937;
 }
 
 @keyframes stream-blink {
