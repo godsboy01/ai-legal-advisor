@@ -642,7 +642,9 @@ onUnmounted(() => {
 .chat-shell {
   display: grid;
   grid-template-columns: 260px 1fr;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   background: #f7f8fa;
   color: #1f2329;
   transition: grid-template-columns 0.22s ease;
@@ -660,6 +662,9 @@ onUnmounted(() => {
   background: #f0f2f5;
   border-right: 1px solid #e5e7eb;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
 .sidebar-top {
@@ -744,6 +749,7 @@ onUnmounted(() => {
 
 .session-list {
   flex: 1;
+  min-height: 0;
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -806,6 +812,7 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 8px;
   padding-top: 8px;
+  flex-shrink: 0;
 }
 
 .footer-btn {
@@ -830,6 +837,9 @@ onUnmounted(() => {
   display: grid;
   grid-template-rows: auto 1fr auto;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
 .chat-shell:not(.sidebar-collapsed) .main {
@@ -837,6 +847,7 @@ onUnmounted(() => {
 }
 
 .main-body {
+  min-height: 0;
   overflow: auto;
   padding: 24px 16px 8px;
 }
@@ -1049,6 +1060,7 @@ onUnmounted(() => {
 
 .content.md {
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .content.md :deep(p) {
@@ -1057,6 +1069,15 @@ onUnmounted(() => {
 
 .content.md :deep(p:last-child) {
   margin-bottom: 0;
+}
+
+.content.md :deep(pre) {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.content.md :deep(code) {
+  word-break: break-word;
 }
 
 .composer-wrap {
@@ -1096,11 +1117,14 @@ onUnmounted(() => {
 @media (max-width: 860px) {
   .chat-shell:not(.sidebar-collapsed) {
     grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 40vh) 1fr;
   }
 
   .sidebar {
     border-right: 0;
     border-bottom: 1px solid #e5e7eb;
+    height: auto;
+    max-height: 40vh;
   }
 
   .hero {
