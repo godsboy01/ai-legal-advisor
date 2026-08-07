@@ -5,10 +5,8 @@
 -- 用法：
 --   mysql -uroot -p < src/main/resources/db/schema.sql
 --
--- 存量库请勿盲跑 DROP；按需执行对应增量脚本：
---   schema_v2_auth.sql / schema_v3_chat.sql / schema_v4_oplog.sql
---   schema_v5_file.sql / schema_v6_law_knowledge.sql
---   schema_v7_llm_provider.sql / schema_v8_law_chunk_article.sql
+-- 存量库请勿盲跑 DROP；若旧 law_chunk 缺法条元数据列，执行：
+--   schema_v8_law_chunk_article.sql
 -- =============================================================================
 
 CREATE DATABASE IF NOT EXISTS ai_legal_advisor
