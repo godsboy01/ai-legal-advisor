@@ -33,3 +33,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Notebooks 本地数据 / 模型缓存 ###
+notebooks/data/
