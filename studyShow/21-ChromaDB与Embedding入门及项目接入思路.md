@@ -133,11 +133,20 @@ law_chunk (MySQL，真相源)
 
 ## 六、另一台设备快速恢复
 
+### Mac（Conda，推荐）
+
+1. 安装 [Miniconda](https://mirrors.tuna.tsinghua.edu.cn/anaconda/miniconda/)（本仓库本机：`~/miniconda3`）  
+2. `conda activate ailegal-rag`（或见 `notebooks/README.md` 建环境）  
+3. `cd notebooks && export HF_ENDPOINT=https://hf-mirror.com && python setup_chroma_mac.py`  
+4. Cursor 打开 Notebook，内核选 **Python (ailegal-rag)**  
+
+### Windows / 通用
+
 1. `git pull`  
 2. 阅读 `notebooks/README.md`  
-3. 安装 Python 3.14 + 上述 pip 包  
+3. 安装 Python 3.12+（或 Conda）+ 上述 pip 包  
 4. Cursor/VS Code 选择正确解释器，打开 `chromadb_basics.ipynb` 从 **0 → 2.1 → 2.2 → 3** 顺序运行  
-5. HF 模型会重新下载到本机 `%USERPROFILE%\.cache\huggingface\`（不随 git 同步）  
+5. HF 模型会重新下载到本机 `~/.cache/huggingface/`（不随 git 同步）  
 
 ---
 

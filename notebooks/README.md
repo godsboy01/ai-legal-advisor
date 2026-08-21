@@ -7,26 +7,61 @@
 | 文件 | 说明 |
 |------|------|
 | `chromadb_basics.ipynb` | Chroma 入门：建库、add、query、metadata、维度 |
+| `setup_chroma_mac.py` | Mac 一键：下载同款模型 + 初始化 `legal_demo` 练习库 |
 
-## 环境（新机器）
+## 环境（推荐：Miniconda / Conda）
 
-1. Python 3.14+（或 3.11+ 均可，需与已装包一致）  
-2. 安装依赖：
+远端练习用的是 **chromadb 1.5.9 + all-MiniLM-L6-v2（384 维）**。本机已用 Conda 对齐：
 
 ```bash
-python -m pip install ipykernel "pydantic>=2" chromadb sentence-transformers
-python -m ipykernel install --user --name python314 --display-name "Python 3.14.5"
+# 若尚未安装 Miniconda（本机已装在 ~/miniconda3）
+# 清华镜像示例：
+# curl -L -o /tmp/Miniconda3.sh https://mirrors.tuna.tsinghua.edu.cn/anaconda/miniconda/Miniconda3-latest-MacOSX-arm64.sh
+# bash /tmp/Miniconda3.sh -b -p $HOME/miniconda3
+
+source ~/miniconda3/etc/profile.d/conda.sh
+conda activate ailegal-rag
+
+# 首次建环境（已建好可跳过）
+# conda create -y -n ailegal-rag python=3.12 pip
+# conda activate ailegal-rag
+# pip install -i https://pypi.tuna.tsinghua.edu.cn/simple \
+#   "pydantic>=2" chromadb sentence-transformers ipykernel ipywidgets
+# python -m ipykernel install --user --name ailegal-rag --display-name "Python (ailegal-rag)"
 ```
 
-3. Cursor / VS Code：**Select Kernel** → 选已安装上述包的 Python 解释器  
-4. 打开 Notebook，按顺序运行；详见 [studyShow/21-ChromaDB与Embedding入门及项目接入思路.md](../studyShow/21-ChromaDB与Embedding入门及项目接入思路.md)
+### 下载模型并初始化向量库
+
+```bash
+source ~/miniconda3/etc/profile.d/conda.sh
+conda activate ailegal-rag
+cd notebooks
+export HF_ENDPOINT=https://hf-mirror.com   # 与远端 Notebook hf_mirror 一致
+python setup_chroma_mac.py
+```
+
+### 在 Cursor / VS Code 跑 Notebook
+
+1. 打开 `chromadb_basics.ipynb`
+2. **Select Kernel** → 选 **Python (ailegal-rag)**  
+   （路径约为：`~/miniconda3/envs/ailegal-rag/bin/python`）
+3. 单元格 0 里 Windows 的 `EXPECTED` 路径可忽略；只要内核是 `ailegal-rag` 即可
+4. `DOWNLOAD_MODE = "hf_mirror"`，按 2.1 → 2.2 → 3 顺序运行
 
 ## 本地数据（不提交 Git）
 
 | 路径 | 内容 |
 |------|------|
-| `notebooks/data/chroma_learn/` | Chroma 持久化库 |
-| `%USERPROFILE%\.cache\huggingface\` | SentenceTransformer 模型（hf_mirror 模式） |
-| `%USERPROFILE%\.cache\chroma\` | Chroma 官方 ONNX 模型（aws_direct 模式） |
+| `notebooks/data/chroma_learn/` | Chroma 持久化库（`legal_demo`） |
+| `~/.cache/huggingface/hub/models--sentence-transformers--all-MiniLM-L6-v2/` | ST 模型缓存 |
+| `~/.cache/chroma/` | 仅 `aws_direct` ONNX 模式会用到 |
 
-换机器后需重新下载模型；Chroma 练习数据可删掉由 Notebook 重建。
+换机器后需重新 `conda` 建环境并下载模型；Chroma 练习数据可删掉后重跑 `setup_chroma_mac.py`。
+
+## 不用 Conda 时（备选）
+
+```bash
+python -m pip install ipykernel "pydantic>=2" chromadb sentence-transformers
+```
+
+仍建议用 Conda 隔离，避免与系统 Python 冲突。

@@ -36,3 +36,5 @@ build/
 
 ### Notebooks 本地数据 / 模型缓存 ###
 notebooks/data/
+# 误建在仓库根的 Chroma 目录（正确位置是 notebooks/data/）
+/data/
