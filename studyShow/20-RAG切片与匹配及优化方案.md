@@ -103,7 +103,7 @@ final = 0.65 * vec_norm + 0.35 * lex_norm   # 权重可配
 | 阶段 | 做法 |
 |------|------|
 | **P2** | Parent-Child、查询改写、Rerank Top20→Top3 |
-| **P3** | 按分类策略细化、PGVector/Milvus、倒排索引 |
+| **P3** | 按分类策略细化、Milvus（见 [22](./22-本地BGE与Milvus接入方案.md)）、倒排索引 |
 
 验收指标建议仍见原表：押金类 Hit@3、劳动误召下降、「第×条」整条可见（P1 已基本满足）。
 
