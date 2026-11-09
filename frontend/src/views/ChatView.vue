@@ -68,6 +68,9 @@ const llmOptions = ref<LlmProviderOption[]>([])
 const selectedProviderId = ref<number>(0)
 /** 当前会话挂载的材料（Iter-4） */
 const sessionFiles = ref<UserFile[]>([])
+/** 防止快速切换会话时，旧的 list 请求回写覆盖当前会话材料 */
+let sessionFilesLoadToken = 0
+let messagesLoadToken = 0
 const uploading = ref(false)
 /** 当前正在流式输出的助手气泡临时 id（前端本地，落库后会被服务端 id 替换） */
 const streamingAssistantId = ref<number | null>(null)
@@ -125,12 +128,19 @@ const loadSessions = async () => {
 }
 
 const loadMessages = async (sessionId: number) => {
+  const token = ++messagesLoadToken
   loadingMessages.value = true
   try {
-    messages.value = await fetchMessages(sessionId)
+    const rows = await fetchMessages(sessionId)
+    if (token !== messagesLoadToken || activeSessionId.value !== sessionId) {
+      return
+    }
+    messages.value = rows
     await scrollToBottom()
   } finally {
-    loadingMessages.value = false
+    if (token === messagesLoadToken) {
+      loadingMessages.value = false
+    }
   }
 }
 
@@ -151,6 +161,15 @@ const handleSelectSession = (sessionId: number) => {
     ElMessage.warning('请等待当前回复完成')
     return
   }
+  if (activeSessionId.value === sessionId) {
+    // 再次点击当前会话：强制刷新材料与消息（防止偶发空列表）
+    void loadMessages(sessionId)
+    void loadSessionFiles(sessionId)
+    return
+  }
+  // 先清空，避免短暂显示上一会话材料；随后由 watch 按新 sessionId 拉取
+  sessionFiles.value = []
+  messages.value = []
   activeSessionId.value = sessionId
 }
 
@@ -175,10 +194,19 @@ const handleDeleteSession = async (sessionId: number, event: Event) => {
 }
 
 const loadSessionFiles = async (sessionId: number) => {
+  const token = ++sessionFilesLoadToken
   try {
-    sessionFiles.value = await fetchFiles(sessionId)
-  } catch {
+    const files = await fetchFiles(sessionId)
+    if (token !== sessionFilesLoadToken || activeSessionId.value !== sessionId) {
+      return
+    }
+    sessionFiles.value = files
+  } catch (error) {
+    if (token !== sessionFilesLoadToken || activeSessionId.value !== sessionId) {
+      return
+    }
     sessionFiles.value = []
+    console.warn('加载会话材料失败', sessionId, error)
   }
 }
 
@@ -252,6 +280,7 @@ const ensureSessionId = async (): Promise<number> => {
   }
   const session = await createSession()
   sessions.value = [session, ...sessions.value]
+  // 发送中写入 activeSessionId 时 watch 会跳过加载；此处不依赖 watch 拉材料
   activeSessionId.value = session.id
   return session.id
 }
@@ -423,6 +452,10 @@ const handleSend = async () => {
     } catch {
       // 同步失败不影响已展示的流式内容
     }
+    // 发送期间若创建了会话，watch 可能跳过材料加载；结束后补拉一次
+    if (activeSessionId.value === sessionId) {
+      void loadSessionFiles(sessionId)
+    }
   }
 }
 
@@ -440,6 +473,13 @@ watch(activeSessionId, (id) => {
   } else {
     messages.value = []
     sessionFiles.value = []
+  }
+})
+
+/** 发送结束后：补执行发送期间被跳过的会话材料/消息加载 */
+watch(sending, (now, was) => {
+  if (was && !now && activeSessionId.value != null) {
+    void loadSessionFiles(activeSessionId.value)
   }
 })
 
@@ -570,10 +610,11 @@ onUnmounted(() => {
                 aria-hidden="true"
               />
               <div v-if="msg.citations?.length" class="citations">
-                <div class="citations-title">参考依据</div>
+                <div class="citations-title">参考依据（与回答中的 [1][2]… 对应）</div>
                 <ul>
-                  <li v-for="c in msg.citations" :key="c.id">
+                  <li v-for="(c, idx) in msg.citations" :key="c.id">
                     <button class="cite-btn" type="button" @click="openCitation(c)">
+                      <span class="cite-index">[{{ idx + 1 }}]</span>
                       <span class="cite-title">{{ c.title }}</span>
                       <span class="cite-source">{{ c.source }}</span>
                       <span class="cite-action">查看原文</span>
@@ -1084,8 +1125,15 @@ onUnmounted(() => {
   background: #f3f6fa;
 }
 
+.cite-index {
+  display: inline-block;
+  margin-right: 6px;
+  color: #3b82f6;
+  font-weight: 700;
+}
+
 .cite-title {
-  display: block;
+  display: inline;
   color: #1f2329;
   font-weight: 600;
 }
