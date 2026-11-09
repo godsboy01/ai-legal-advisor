@@ -101,21 +101,22 @@ law_chunk (MySQL，真相源)
 - 开启后使用 **OpenAI 兼容 Embedding API**（DeepSeek 聊天 **无** embedding，需独立网关）  
 - **尚未接入 ChromaDB**；向量只在内存，不持久化  
 
-### 4.3 推荐接入路线（后续开发）
+### 4.3 推荐接入路线（后续开发 · 已定 Chroma）
 
 ```text
 阶段 A（改配置）
-  embedding-enabled=true + embedding-base-url / embedding-api-key
-  → 现有 KnowledgeRagStore 即可 hybrid，无需 Chroma
+  embedding-enabled=true + 本地 BGE（OpenAI 兼容或 Python 服务）
+  → 先验证 hybrid
 
-阶段 B（本地 Embedding）
-  Ollama / Python ST 服务 / 扩展 initEmbeddingModel()
-  → 对齐 Notebook 的本地模型思路
+阶段 B（本机 Chroma，当前定稿）
+  MySQL 存正文；Chroma 存 chunkId + BGE 向量（与 MiniLM 练习库分开）
+  → 复用 Conda ailegal-rag / notebooks 经验；不上 Milvus
 
-阶段 C（Chroma 持久化）
-  MySQL 仍存正文；Chroma 存 chunkId + 向量
-  → 替换 InMemoryEmbeddingStore，支持重启免全量重算、多实例扩展
+阶段 C（可选）
+  文献规模不够再评估 Milvus / 集群
 ```
+
+详见 [22 本地 BGE + Chroma](./22-本地BGE与Milvus接入方案.md)。
 
 ---
 
