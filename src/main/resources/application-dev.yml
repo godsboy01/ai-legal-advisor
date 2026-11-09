@@ -25,6 +25,11 @@ app:
   jwt:
     # 仅开发使用；生产务必通过环境变量覆盖
     secret: ${JWT_SECRET:AiLegalAdvisorDevJwtSecretKey_ChangeMe_32bytes!}
+  # 本地 Chroma：先 uvicorn notebooks/rag_service，再打开向量
+  rag:
+    embedding-enabled: ${RAG_EMBEDDING_ENABLED:true}
+    vector-store: chroma
+    chroma-base-url: ${RAG_CHROMA_BASE_URL:http://127.0.0.1:8001}
   # DeepSeek（OpenAI 兼容，经 LangChain4j langchain4j-open-ai 调用）
   # 优先 DEEPSEEK_API_KEY，其次 LLM_API_KEY；都未配置则走 Mock
   llm:

@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * RAG 配置（Iter-5 / P1 Hybrid）。
+ * RAG 配置（Iter-5 / P1 Hybrid / 本地 Chroma）。
  */
 @Data
 @Component
@@ -21,26 +21,42 @@ public class RagProperties {
     /** 单条引用正文最大字符 */
     private int maxChunkChars = 800;
 
-    /** OpenAI 兼容 embedding 模型名（厂商不支持时会自动降级 lexical） */
+    /** OpenAI 兼容 embedding 模型名（memory 模式用） */
     private String embeddingModel = "text-embedding-3-small";
 
     /**
-     * 是否尝试向量检索。DeepSeek 等多数国产网关无 embedding，可设 false 跳过探测。
+     * 是否启用向量检索。
+     * chroma 模式下探测 Python /health；memory 模式探测 OpenAI 兼容 embedding。
      */
     private boolean embeddingEnabled = false;
 
     /**
-     * 独立 Embedding 网关；空则回落 app.llm.base-url。
-     * 【学习】聊天用 DeepSeek、向量用 OpenAI/百炼 时可分开配。
+     * 向量后端：chroma（本地 BGE+Chroma HTTP） / memory（进程内 OpenAI 兼容） / none。
+     */
+    private String vectorStore = "chroma";
+
+    /** 本地 Chroma RAG 服务根地址，如 http://127.0.0.1:8001 */
+    private String chromaBaseUrl = "http://127.0.0.1:8001";
+
+    /**
+     * 独立 Embedding 网关；空则回落 app.llm.base-url（仅 memory 模式）。
      */
     private String embeddingBaseUrl = "";
 
-    /** 独立 Embedding Key；空则回落 app.llm.api-key */
+    /** 独立 Embedding Key；空则回落 app.llm.api-key（仅 memory 模式） */
     private String embeddingApiKey = "";
 
-    /** 混合检索：向量权重（与 lexical 归一化后加权） */
+    /** 混合检索：向量权重 */
     private double hybridVectorWeight = 0.65;
 
     /** 混合检索：关键词权重 */
     private double hybridLexicalWeight = 0.35;
+
+    public boolean useChroma() {
+        return "chroma".equalsIgnoreCase(vectorStore == null ? "" : vectorStore.trim());
+    }
+
+    public boolean useMemoryEmbedding() {
+        return "memory".equalsIgnoreCase(vectorStore == null ? "" : vectorStore.trim());
+    }
 }

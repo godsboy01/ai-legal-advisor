@@ -34,7 +34,9 @@ public class RagFacade {
             log.info("【学习·Iter-5】RAG 已关闭 app.rag.enabled=false");
             return;
         }
-        mode = knowledgeRagStore.isEmbeddingReady() ? "hybrid" : "lexical";
+        mode = knowledgeRagStore.isEmbeddingReady()
+                ? "hybrid/" + knowledgeRagStore.vectorBackend()
+                : "lexical";
         log.info("【学习·P1】RAG 索引就绪 knowledgeChunks={} mode={}",
                 knowledgeRagStore.size(), mode);
     }
@@ -54,7 +56,8 @@ public class RagFacade {
         int topK = Math.max(1, ragProperties.getTopK());
         int candidateK = Math.max(topK * 3, 6);
         List<LawCitation> knowledge = knowledgeRagStore.retrieve(query, candidateK);
-        return truncate(takeTopK(knowledge, topK));
+        // 前端「查看原文」用完整切片；进 Prompt 时在 buildContextBlock 再截断
+        return takeTopK(knowledge, topK);
     }
 
     private List<LawCitation> takeTopK(List<LawCitation> hits, int topK) {
@@ -80,34 +83,31 @@ public class RagFacade {
 
     /**
      * 拼进 Prompt 的检索上下文文本。
+     * <p>
+     * 【学习】强制模型用 [1][2][3] 对应下方参考依据，减少「正文引用」与「气泡下方列表」不一致。
      */
     public String buildContextBlock(List<LawCitation> citations) {
         if (citations == null || citations.isEmpty()) {
             return "";
         }
+        int max = Math.max(100, ragProperties.getMaxChunkChars());
         StringBuilder sb = new StringBuilder();
-        sb.append("以下是与用户问题相关的知识库法规参考片段（来自已上传文献，可能不完整）。");
-        sb.append("请优先依据这些片段组织回答，并在论述中点明来源标题；若不足以支撑结论请明确说明不确定。\n");
+        sb.append("以下是与用户问题相关的知识库法规参考片段（来自已上传文献，可能不完整）。\n");
+        sb.append("硬性要求：\n");
+        sb.append("1）论述中引用法条时，必须使用下方编号，写作「依据[1]」「参见[2]」等形式；\n");
+        sb.append("2）只能依据这些片段作答，不要编造未出现在下列列表中的具体条号或标题；\n");
+        sb.append("3）若片段不足以支撑结论，请明确说明不确定，并提示用户补充事实。\n");
         int i = 1;
         for (LawCitation c : citations) {
-            sb.append("\n[").append(i++).append("] ").append(nullToEmpty(c.title()));
-            sb.append("\n来源：").append(nullToEmpty(c.source()));
-            sb.append("\n内容：").append(nullToEmpty(c.content())).append("\n");
-        }
-        return sb.toString().trim();
-    }
-
-    private List<LawCitation> truncate(List<LawCitation> hits) {
-        int max = Math.max(100, ragProperties.getMaxChunkChars());
-        List<LawCitation> result = new ArrayList<>(hits.size());
-        for (LawCitation c : hits) {
             String content = c.content() == null ? "" : c.content();
             if (content.length() > max) {
                 content = content.substring(0, max) + "...";
             }
-            result.add(new LawCitation(c.id(), c.title(), c.source(), content, c.score()));
+            sb.append("\n[").append(i++).append("] ").append(nullToEmpty(c.title()));
+            sb.append("\n来源：").append(nullToEmpty(c.source()));
+            sb.append("\n内容：").append(content).append("\n");
         }
-        return List.copyOf(result);
+        return sb.toString().trim();
     }
 
     private static String nullToEmpty(String value) {

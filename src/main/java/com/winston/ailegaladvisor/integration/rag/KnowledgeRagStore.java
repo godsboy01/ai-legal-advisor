@@ -29,9 +29,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 用户上传法律文献的动态知识索引（DB 切片 + 内存检索）。
+ * 用户上传法律文献的动态知识索引（DB 切片 + lexical / Chroma hybrid）。
  * <p>
- * 【学习·P1】默认关键词；embedding 可用时做 hybrid：α·向量归一 + β·关键词归一。
+ * 【学习】vector-store=chroma 时走本地 BGE+Chroma HTTP；memory 时走进程内 OpenAI 兼容 Embedding。
  */
 @Slf4j
 @Component
@@ -41,12 +41,14 @@ public class KnowledgeRagStore implements LawRetriever {
     private final LawChunkMapper lawChunkMapper;
     private final LlmProperties llmProperties;
     private final RagProperties ragProperties;
+    private final ChromaRagClient chromaRagClient;
 
     /** chunkId → 切片 */
     private final Map<Long, LawChunkRecord> chunkMap = new ConcurrentHashMap<>();
     private InMemoryEmbeddingStore<TextSegment> embeddingStore;
     private EmbeddingModel embeddingModel;
     private boolean embeddingReady;
+    private String vectorBackend = "none";
 
     @PostConstruct
     void init() {
@@ -57,26 +59,35 @@ public class KnowledgeRagStore implements LawRetriever {
         chunkMap.clear();
         embeddingStore = new InMemoryEmbeddingStore<>();
         embeddingReady = false;
+        vectorBackend = "none";
         List<LawChunkRecord> rows;
         try {
             rows = lawChunkMapper.selectList(new LambdaQueryWrapper<LawChunkRecord>()
                     .eq(LawChunkRecord::getStatus, "ACTIVE")
                     .orderByAsc(LawChunkRecord::getId));
         } catch (Exception ex) {
-            log.warn("【学习】知识库表未就绪，跳过索引加载（请执行 schema_v6 / schema_v8）: {}",
-                    ex.getMessage());
+            log.warn("【学习】知识库表未就绪，跳过索引加载: {}", ex.getMessage());
             return;
         }
         for (LawChunkRecord row : rows) {
             chunkMap.put(row.getId(), row);
         }
-        initEmbeddingModel();
-        if (embeddingReady) {
+        initVectorBackend();
+        if (embeddingReady && ragProperties.useMemoryEmbedding()) {
             for (LawChunkRecord row : rows) {
-                addEmbedding(row);
+                addMemoryEmbedding(row);
             }
         }
-        log.info("【学习】知识库索引已加载 chunks={} embedding={}", chunkMap.size(), embeddingReady);
+        if (embeddingReady && ragProperties.useChroma() && !rows.isEmpty()) {
+            try {
+                chromaRagClient.upsert(toUpsertItems(rows));
+                log.info("已向 Chroma 同步存量切片 count={}", rows.size());
+            } catch (Exception ex) {
+                log.warn("Chroma 存量同步失败（检索仍可降级关键词）: {}", ex.getMessage());
+            }
+        }
+        log.info("【学习】知识库索引已加载 chunks={} embedding={} backend={}",
+                chunkMap.size(), embeddingReady, vectorBackend);
     }
 
     public synchronized void upsertChunks(List<LawChunkRecord> rows) {
@@ -85,8 +96,15 @@ public class KnowledgeRagStore implements LawRetriever {
         }
         for (LawChunkRecord row : rows) {
             chunkMap.put(row.getId(), row);
-            if (embeddingReady) {
-                addEmbedding(row);
+            if (embeddingReady && ragProperties.useMemoryEmbedding()) {
+                addMemoryEmbedding(row);
+            }
+        }
+        if (embeddingReady && ragProperties.useChroma()) {
+            try {
+                chromaRagClient.upsert(toUpsertItems(rows));
+            } catch (Exception ex) {
+                log.warn("Chroma upsert 失败: {}", ex.getMessage());
             }
         }
     }
@@ -96,16 +114,25 @@ public class KnowledgeRagStore implements LawRetriever {
             return;
         }
         chunkMap.entrySet().removeIf(e -> documentId.equals(e.getValue().getDocumentId()));
-        rebuildEmbeddingFromMap();
+        if (ragProperties.useChroma() && embeddingReady) {
+            try {
+                chromaRagClient.deleteByDocumentId(documentId);
+            } catch (Exception ex) {
+                log.warn("Chroma delete 失败 documentId={}: {}", documentId, ex.getMessage());
+            }
+        }
+        if (ragProperties.useMemoryEmbedding()) {
+            rebuildMemoryEmbeddingFromMap();
+        }
     }
 
-    private void rebuildEmbeddingFromMap() {
+    private void rebuildMemoryEmbeddingFromMap() {
         embeddingStore = new InMemoryEmbeddingStore<>();
-        if (!embeddingReady) {
+        if (!embeddingReady || !ragProperties.useMemoryEmbedding()) {
             return;
         }
         for (LawChunkRecord row : chunkMap.values()) {
-            addEmbedding(row);
+            addMemoryEmbedding(row);
         }
     }
 
@@ -115,6 +142,10 @@ public class KnowledgeRagStore implements LawRetriever {
 
     public boolean isEmbeddingReady() {
         return embeddingReady;
+    }
+
+    public String vectorBackend() {
+        return vectorBackend;
     }
 
     @Override
@@ -150,6 +181,25 @@ public class KnowledgeRagStore implements LawRetriever {
     }
 
     private Map<Long, Double> scoreEmbedding(String query, int maxResults) {
+        if (ragProperties.useChroma()) {
+            try {
+                Map<Long, Double> raw = chromaRagClient.query(query, maxResults);
+                Map<Long, Double> filtered = new HashMap<>();
+                for (Map.Entry<Long, Double> e : raw.entrySet()) {
+                    if (chunkMap.containsKey(e.getKey())) {
+                        filtered.put(e.getKey(), e.getValue());
+                    }
+                }
+                return filtered;
+            } catch (Exception ex) {
+                log.warn("Chroma 向量检索失败，降级关键词: {}", ex.getMessage());
+                return Map.of();
+            }
+        }
+        return scoreMemoryEmbedding(query, maxResults);
+    }
+
+    private Map<Long, Double> scoreMemoryEmbedding(String query, int maxResults) {
         Map<Long, Double> scores = new HashMap<>();
         try {
             Embedding q = embeddingModel.embed(query).content();
@@ -230,17 +280,41 @@ public class KnowledgeRagStore implements LawRetriever {
         return List.copyOf(citations);
     }
 
-    private void initEmbeddingModel() {
+    private void initVectorBackend() {
         if (!ragProperties.isEmbeddingEnabled()) {
             embeddingReady = false;
+            vectorBackend = "none";
             log.info("知识库向量已关闭 app.rag.embedding-enabled=false，使用关键词检索");
             return;
         }
+        if (ragProperties.useChroma()) {
+            if (chromaRagClient.healthOk()) {
+                embeddingReady = true;
+                vectorBackend = "chroma";
+                log.info("知识库向量后端=chroma baseUrl={}", ragProperties.getChromaBaseUrl());
+            } else {
+                embeddingReady = false;
+                vectorBackend = "none";
+                log.warn("Chroma RAG 不可用（请先启动 notebooks/rag_service），降级关键词检索");
+            }
+            return;
+        }
+        if (ragProperties.useMemoryEmbedding()) {
+            initMemoryEmbeddingModel();
+            return;
+        }
+        embeddingReady = false;
+        vectorBackend = "none";
+        log.info("vector-store={}，不启用向量检索", ragProperties.getVectorStore());
+    }
+
+    private void initMemoryEmbeddingModel() {
         String apiKey = resolveEmbeddingApiKey();
         String baseUrl = resolveEmbeddingBaseUrl();
         if (!StringUtils.hasText(apiKey)) {
             embeddingReady = false;
-            log.info("知识库向量未配置 API Key（app.rag.embedding-api-key / app.llm.api-key），使用关键词检索");
+            vectorBackend = "none";
+            log.info("memory 模式未配置 API Key，使用关键词检索");
             return;
         }
         try {
@@ -250,14 +324,15 @@ public class KnowledgeRagStore implements LawRetriever {
                     .modelName(ragProperties.getEmbeddingModel())
                     .timeout(Duration.ofSeconds(60))
                     .build();
-            // 【学习】仅 builder 成功不够：DeepSeek 等厂商常无 embedding，必须探测一次
             embeddingModel.embed("probe").content();
             embeddingReady = true;
-            log.info("知识库向量模型可用 model={} baseUrl={}", ragProperties.getEmbeddingModel(), baseUrl);
+            vectorBackend = "memory";
+            log.info("知识库向量后端=memory model={}", ragProperties.getEmbeddingModel());
         } catch (Exception ex) {
             embeddingReady = false;
             embeddingModel = null;
-            log.warn("知识库向量不可用（将仅用关键词检索，不影响入库与对话引用）: {} - {}",
+            vectorBackend = "none";
+            log.warn("memory Embedding 不可用，降级关键词: {} - {}",
                     ex.getClass().getSimpleName(),
                     StringUtils.hasText(ex.getMessage()) ? ex.getMessage() : "无错误信息");
         }
@@ -277,7 +352,7 @@ public class KnowledgeRagStore implements LawRetriever {
         return llmProperties.getBaseUrl();
     }
 
-    private void addEmbedding(LawChunkRecord row) {
+    private void addMemoryEmbedding(LawChunkRecord row) {
         if (!embeddingReady || embeddingModel == null) {
             return;
         }
@@ -290,19 +365,32 @@ public class KnowledgeRagStore implements LawRetriever {
             if (StringUtils.hasText(row.getArticleNo())) {
                 metadata.put("articleNo", row.getArticleNo());
             }
-            // 向量文本带上标题/条号，利于「第×条」语义命中
-            String embedText = buildEmbedText(row);
-            TextSegment segment = TextSegment.from(embedText, metadata);
+            TextSegment segment = TextSegment.from(buildEmbedText(row), metadata);
             Embedding embedding = embeddingModel.embed(segment).content();
             embeddingStore.add(embedding, segment);
         } catch (Exception ex) {
-            // 运行期失败：关闭向量，后续切片不再打点，避免刷屏
             embeddingReady = false;
-            log.warn("知识库向量化失败，已降级关键词检索 chunkId={} cause={} - {}",
-                    row.getId(),
-                    ex.getClass().getSimpleName(),
-                    StringUtils.hasText(ex.getMessage()) ? ex.getMessage() : "无错误信息");
+            log.warn("memory 向量化失败，已降级关键词 chunkId={}: {}", row.getId(), ex.getMessage());
         }
+    }
+
+    private List<ChromaRagClient.UpsertItem> toUpsertItems(List<LawChunkRecord> rows) {
+        List<ChromaRagClient.UpsertItem> items = new ArrayList<>(rows.size());
+        for (LawChunkRecord row : rows) {
+            if (row.getId() == null) {
+                continue;
+            }
+            ChromaRagClient.UpsertItem item = new ChromaRagClient.UpsertItem();
+            item.setId(String.valueOf(row.getId()));
+            item.setDocument(buildEmbedText(row));
+            item.setDocumentId(row.getDocumentId() == null ? null : String.valueOf(row.getDocumentId()));
+            item.setTitle(row.getTitle());
+            item.setArticleNo(row.getArticleNo());
+            item.setChapterPath(row.getChapterPath());
+            item.setChunkKind(row.getChunkKind());
+            items.add(item);
+        }
+        return items;
     }
 
     private static String buildEmbedText(LawChunkRecord row) {

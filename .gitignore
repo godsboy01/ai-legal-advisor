@@ -38,3 +38,7 @@ build/
 notebooks/data/
 # 误建在仓库根的 Chroma 目录（正确位置是 notebooks/data/）
 /data/
+
+### Python 缓存 ###
+__pycache__/
+*.pyc

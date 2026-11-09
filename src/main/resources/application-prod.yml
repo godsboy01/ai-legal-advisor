@@ -53,6 +53,8 @@ app:
     top-k: ${RAG_TOP_K:3}
     max-chunk-chars: ${RAG_MAX_CHUNK_CHARS:800}
     embedding-enabled: ${RAG_EMBEDDING_ENABLED:false}
+    vector-store: ${RAG_VECTOR_STORE:chroma}
+    chroma-base-url: ${RAG_CHROMA_BASE_URL:http://127.0.0.1:8001}
     embedding-model: ${RAG_EMBEDDING_MODEL:text-embedding-3-small}
     embedding-base-url: ${RAG_EMBEDDING_BASE_URL:}
     embedding-api-key: ${RAG_EMBEDDING_API_KEY:}

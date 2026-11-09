@@ -60,12 +60,13 @@ app:
     enabled: true
     top-k: 3
     max-chunk-chars: 800
-    # DeepSeek 无 OpenAI embedding；默认关。有兼容 embedding 时改为 true，可配独立 base-url/key
+    # 本地 BGE+Chroma：先启动 notebooks/rag_service，再设 embedding-enabled=true
     embedding-enabled: ${RAG_EMBEDDING_ENABLED:false}
+    vector-store: ${RAG_VECTOR_STORE:chroma}
+    chroma-base-url: ${RAG_CHROMA_BASE_URL:http://127.0.0.1:8001}
     embedding-model: ${RAG_EMBEDDING_MODEL:text-embedding-3-small}
     embedding-base-url: ${RAG_EMBEDDING_BASE_URL:}
     embedding-api-key: ${RAG_EMBEDDING_API_KEY:}
-    # P1 混合检索权重（向量可用时生效）
     hybrid-vector-weight: ${RAG_HYBRID_VECTOR_WEIGHT:0.65}
     hybrid-lexical-weight: ${RAG_HYBRID_LEXICAL_WEIGHT:0.35}
   llm:
@@ -84,3 +85,5 @@ app:
       你是「法律顾问」AI 助手。请用简洁、结构化的中文回答用户的法律咨询。
       回答时需：1）先给结论要点；2）说明可能适用的法律方向（不确定时如实说明）；
       3）提示用户补充关键事实；4）明确声明：内容仅供一般性参考，不构成正式法律意见或代理服务。
+      若本轮消息中附带了编号为 [1][2]… 的知识库参考片段：论述中必须用这些编号指称来源，
+      不要另造未出现在参考列表中的具体条号或文献标题。

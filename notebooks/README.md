@@ -7,7 +7,9 @@
 | 文件 | 说明 |
 |------|------|
 | `chromadb_basics.ipynb` | Chroma 入门：建库、add、query、metadata、维度 |
-| `setup_chroma_mac.py` | Mac 一键：下载同款模型 + 初始化 `legal_demo` 练习库 |
+| `setup_chroma_mac.py` | Mac 一键：MiniLM + `legal_demo` **练习库** |
+| `setup_bge_m3_chroma_law.py` | Mac 一键：`BAAI/bge-m3` + `law_chunks` **业务库** |
+| `rag_service/` | FastAPI：BGE+Chroma HTTP（Java 调用） |
 
 ## 环境（推荐：Miniconda / Conda）
 
@@ -32,13 +34,33 @@ conda activate ailegal-rag
 
 ### 下载模型并初始化向量库
 
+**练习库（MiniLM，可继续练 Notebook）：**
+
 ```bash
 source ~/miniconda3/etc/profile.d/conda.sh
 conda activate ailegal-rag
 cd notebooks
-export HF_ENDPOINT=https://hf-mirror.com   # 与远端 Notebook hf_mirror 一致
+export HF_ENDPOINT=https://hf-mirror.com
 python setup_chroma_mac.py
 ```
+
+**业务库（BGE-M3，接 Java RAG 用这个）：**
+
+```bash
+source ~/miniconda3/etc/profile.d/conda.sh
+conda activate ailegal-rag
+cd notebooks
+export HF_ENDPOINT=https://hf-mirror.com
+python setup_bge_m3_chroma_law.py
+```
+
+| 项 | 练习库 | 业务库 |
+|----|--------|--------|
+| 目录 | `data/chroma_learn/` | `data/chroma_law/` |
+| Collection | `legal_demo` | `law_chunks` |
+| 模型 | `all-MiniLM-L6-v2`（384 维） | `BAAI/bge-m3`（1024 维） |
+
+二者不可混用（维度不同）。
 
 ### 在 Cursor / VS Code 跑 Notebook
 
@@ -52,11 +74,13 @@ python setup_chroma_mac.py
 
 | 路径 | 内容 |
 |------|------|
-| `notebooks/data/chroma_learn/` | Chroma 持久化库（`legal_demo`） |
-| `~/.cache/huggingface/hub/models--sentence-transformers--all-MiniLM-L6-v2/` | ST 模型缓存 |
+| `notebooks/data/chroma_learn/` | 练习库（MiniLM / `legal_demo`） |
+| `notebooks/data/chroma_law/` | **业务库**（bge-m3 / `law_chunks`） |
+| `~/.cache/huggingface/hub/models--BAAI--bge-m3/` | BGE-M3 模型缓存 |
+| `~/.cache/huggingface/hub/models--sentence-transformers--all-MiniLM-L6-v2/` | MiniLM 练习模型 |
 | `~/.cache/chroma/` | 仅 `aws_direct` ONNX 模式会用到 |
 
-换机器后需重新 `conda` 建环境并下载模型；Chroma 练习数据可删掉后重跑 `setup_chroma_mac.py`。
+换机器后需重新 `conda` 建环境并下载模型；业务库可删掉后重跑 `setup_bge_m3_chroma_law.py`。
 
 ## 不用 Conda 时（备选）
 
