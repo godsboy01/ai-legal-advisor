@@ -36,11 +36,11 @@ API 文档：`http://localhost:8080/swagger-ui.html`（仅 dev 开启）
 | 项 | 状态 |
 |---|---|
 | 后端 | 3 个测试全绿 |
-| 前端类型检查 | ❌ **14 个已知 TS2532**（`ChatView.vue` 13 处、`LawLibraryView.vue` 1 处），属 T-0000 待修 |
+| 前端类型检查 | ✅ 0 错误（T-0000 已修掉 14 个 TS2532） |
 | 前端构建 | ✅ 可通过（有 chunk >500kB 警告，忽略） |
 | 启动测试噪音 | `AiLegalAdvisorApplicationTests` 在 H2 里没有 `law_chunk` 表，日志有 WARN，属预期 |
 
-> 换句话说：**现在 `./scripts/verify.sh` 是红的，这是已知基线，不是你的锅。** T-0000 负责转绿。
+> **`./scripts/verify.sh` 现在是全绿的。** 如果它红了，那是新引入的问题，不要习惯性忽略——这个红灯曾经因为「反正就那 14 个错」而失去意义过。
 
 ## 规范与流程
 

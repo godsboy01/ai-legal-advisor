@@ -352,14 +352,14 @@ const handleSend = async () => {
           streamingContent.value += delta
           const index = messages.value.findIndex((item) => item.id === assistantId)
           if (index >= 0) {
-            messages.value[index].content = streamingContent.value
+            messages.value[index]!.content = streamingContent.value
           }
           void scrollToBottom()
         },
         onCitations: (items: LawCitation[]) => {
           const index = messages.value.findIndex((item) => item.id === assistantId)
           if (index >= 0) {
-            messages.value[index].citations = items
+            messages.value[index]!.citations = items
           }
         },
         onDone: (status, citations) => {
@@ -367,7 +367,7 @@ const handleSend = async () => {
           if (citations?.length) {
             const index = messages.value.findIndex((item) => item.id === assistantId)
             if (index >= 0) {
-              messages.value[index].citations = citations
+              messages.value[index]!.citations = citations
             }
           }
         },
@@ -375,7 +375,7 @@ const handleSend = async () => {
           finalStatus = 'FAILED'
           const index = messages.value.findIndex((item) => item.id === assistantId)
           if (index >= 0) {
-            messages.value[index].status = 'FAILED'
+            messages.value[index]!.status = 'FAILED'
           }
         },
       },
@@ -404,15 +404,15 @@ const handleSend = async () => {
       ElMessage.warning(error.message)
     } else if (error instanceof StreamAbortedError) {
       if (index >= 0) {
-        messages.value[index].status = 'CANCELLED'
-        messages.value[index].content = streamingContent.value || '（已停止生成）'
+        messages.value[index]!.status = 'CANCELLED'
+        messages.value[index]!.content = streamingContent.value || '（已停止生成）'
       }
       ElMessage.info('已停止生成')
     } else {
       if (index >= 0) {
-        messages.value[index].status = 'FAILED'
-        if (!messages.value[index].content) {
-          messages.value[index].content =
+        messages.value[index]!.status = 'FAILED'
+        if (!messages.value[index]!.content) {
+          messages.value[index]!.content =
             error instanceof Error ? error.message : '发送失败'
         }
       }
@@ -432,8 +432,9 @@ const handleSend = async () => {
         // Iter-5：引用未落库，刷新历史后把本轮 citations 贴回最后一条助手消息
         if (preservedCitations.length) {
           for (let i = latest.length - 1; i >= 0; i--) {
-            if (latest[i].role === 'assistant') {
-              latest[i].citations = preservedCitations
+            const item = latest[i]
+            if (item?.role === 'assistant') {
+              item.citations = preservedCitations
               break
             }
           }
@@ -442,9 +443,9 @@ const handleSend = async () => {
       } else if (finalContent) {
         const index = messages.value.findIndex((item) => item.id === assistantId)
         if (index >= 0) {
-          messages.value[index].content = finalContent
+          messages.value[index]!.content = finalContent
           if (finalStatus === 'CANCELLED') {
-            messages.value[index].status = 'CANCELLED'
+            messages.value[index]!.status = 'CANCELLED'
           }
         }
       }

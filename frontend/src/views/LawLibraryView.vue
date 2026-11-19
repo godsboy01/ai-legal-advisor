@@ -37,7 +37,7 @@ const categoryOptions = computed(() => [{ code: '', label: '全部分类' }, ...
 const loadCategories = async () => {
   categories.value = await fetchLawCategories()
   if (!form.category && categories.value.length) {
-    form.category = categories.value[0].code
+    form.category = categories.value[0]!.code
   }
 }
 
