@@ -25,6 +25,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -58,6 +59,7 @@ public class ChatService {
     private final StreamGenerationGuard streamGenerationGuard;
     private final SessionPromptAssembler sessionPromptAssembler;
     private final RagFacade ragFacade;
+    private final ChatPersistenceService chatPersistenceService;
     private final Executor chatStreamExecutor;
 
     public ChatService(
@@ -68,6 +70,7 @@ public class ChatService {
             StreamGenerationGuard streamGenerationGuard,
             SessionPromptAssembler sessionPromptAssembler,
             RagFacade ragFacade,
+            ChatPersistenceService chatPersistenceService,
             @Qualifier("chatStreamExecutor") Executor chatStreamExecutor) {
         this.chatSessionMapper = chatSessionMapper;
         this.chatMessageMapper = chatMessageMapper;
@@ -76,6 +79,7 @@ public class ChatService {
         this.streamGenerationGuard = streamGenerationGuard;
         this.sessionPromptAssembler = sessionPromptAssembler;
         this.ragFacade = ragFacade;
+        this.chatPersistenceService = chatPersistenceService;
         this.chatStreamExecutor = chatStreamExecutor;
     }
 
@@ -101,7 +105,9 @@ public class ChatService {
 
     /**
      * 硬删除会话及其全部消息；材料仅解绑 session，不级联删文件。
+     * 两表删除同事务，避免只删掉一半。
      */
+    @Transactional
     public void deleteSession(Long userId, Long sessionId) {
         requireOwnedSession(userId, sessionId);
         streamGenerationGuard.requestCancel(sessionId);
@@ -128,7 +134,7 @@ public class ChatService {
             throw new BusinessException(ResultCode.CONFLICT.getCode(), "当前会话正在生成回复，请稍候");
         }
         try {
-            saveUserMessage(session, content);
+            chatPersistenceService.saveUserMessage(session, content);
             List<LawCitation> citations = ragFacade.retrieve(content);
             List<LlmMessage> prompt = sessionPromptAssembler.assemble(sessionId, citations);
             log.debug("同步调用 LLM sessionId={} promptMessages={} citations={}",
@@ -137,12 +143,13 @@ public class ChatService {
             if (!StringUtils.hasText(answer)) {
                 answer = "暂时没有生成有效回复，请稍后重试。";
             }
-            return toMessageResponse(saveAssistantMessage(sessionId, answer, "SUCCESS"));
+            return toMessageResponse(chatPersistenceService.saveAssistantMessage(sessionId, answer, "SUCCESS"));
         } catch (BusinessException ex) {
             throw ex;
         } catch (Exception ex) {
             log.error("同步调用 LLM 失败 sessionId={}", sessionId, ex);
-            ChatMessage failed = saveAssistantMessage(sessionId, "生成失败：" + ex.getMessage(), "FAILED");
+            ChatMessage failed = chatPersistenceService.saveAssistantMessage(
+                    sessionId, "生成失败：" + ex.getMessage(), "FAILED");
             throw new BusinessException(ResultCode.INTERNAL_ERROR.getCode(), failed.getContent());
         } finally {
             streamGenerationGuard.end(sessionId);
@@ -162,25 +169,33 @@ public class ChatService {
             throw new BusinessException(ResultCode.CONFLICT.getCode(), "当前会话正在生成回复，请稍候");
         }
 
-        ChatSession session = requireOwnedSession(userId, sessionId);
-        saveUserMessage(session, content);
-
-        SseEmitter emitter = new SseEmitter(5 * 60_000L);
-        // 连接结束/超时/错误时标记取消，让 LLM 回调尽快停发
-        emitter.onCompletion(() -> streamGenerationGuard.requestCancel(sessionId));
-        emitter.onTimeout(() -> {
-            streamGenerationGuard.requestCancel(sessionId);
-            emitter.complete();
-        });
-        emitter.onError(ex -> streamGenerationGuard.requestCancel(sessionId));
-
+        SseEmitter emitter;
+        // 【学习】tryBegin 之后、异步任务接手之前，任何失败都必须释放生成权，否则会话永久 409。
+        // 事务 A 必须在 execute 之前返回（返回即提交），异步线程的 SessionPromptAssembler 才能读到本轮用户消息。
         try {
+            ChatSession session = requireOwnedSession(userId, sessionId);
+            chatPersistenceService.saveUserMessage(session, content);
+
+            emitter = new SseEmitter(5 * 60_000L);
+            // 连接结束/超时/错误时标记取消，让 LLM 回调尽快停发
+            emitter.onCompletion(() -> streamGenerationGuard.requestCancel(sessionId));
+            emitter.onTimeout(() -> {
+                streamGenerationGuard.requestCancel(sessionId);
+                emitter.complete();
+            });
+            emitter.onError(ex -> streamGenerationGuard.requestCancel(sessionId));
+
             // 【学习·波次 C】异步线程拷贝 MDC，日志仍带 traceId/userId/sessionId
             chatStreamExecutor.execute(MdcUtils.wrap(() ->
                     runStreamTask(sessionId, content, request.getProviderId(), emitter)));
         } catch (RejectedExecutionException ex) {
             streamGenerationGuard.end(sessionId);
             throw new BusinessException(ResultCode.INTERNAL_ERROR.getCode(), "系统繁忙，请稍后重试");
+        } catch (RuntimeException ex) {
+            // 只覆盖「任务提交成功之前」的失败；提交成功后由 runStreamTask 的 finally 负责 end，
+            // 外层不能再 end 一次（会误删下一轮生成的标记）。
+            streamGenerationGuard.end(sessionId);
+            throw ex;
         }
         return emitter;
     }
@@ -240,7 +255,7 @@ public class ChatService {
                 finishCancelled(sessionId, emitter, full.toString());
                 return;
             }
-            ChatMessage assistant = saveAssistantMessage(sessionId, full.toString(), "SUCCESS");
+            ChatMessage assistant = chatPersistenceService.saveAssistantMessage(sessionId, full.toString(), "SUCCESS");
             emitter.send(SseEmitter.event()
                     .name("done")
                     .data("{\"messageId\":" + assistant.getId()
@@ -257,7 +272,7 @@ public class ChatService {
             }
             log.error("流式调用 LLM 失败 sessionId={}", sessionId, ex);
             String content = full.isEmpty() ? ("生成失败：" + ex.getMessage()) : full.toString();
-            ChatMessage failed = saveAssistantMessage(sessionId, content, "FAILED");
+            ChatMessage failed = chatPersistenceService.saveAssistantMessage(sessionId, content, "FAILED");
             try {
                 emitter.send(SseEmitter.event()
                         .name("error")
@@ -300,7 +315,7 @@ public class ChatService {
     }
 
     private void finishCancelled(Long sessionId, SseEmitter emitter, String partial) {
-        ChatMessage cancelled = saveAssistantMessage(
+        ChatMessage cancelled = chatPersistenceService.saveAssistantMessage(
                 sessionId,
                 partial == null ? "" : partial,
                 "CANCELLED");
@@ -320,27 +335,6 @@ public class ChatService {
         }
     }
 
-    private void saveUserMessage(ChatSession session, String content) {
-        LocalDateTime now = LocalDateTime.now();
-        ChatMessage userMessage = new ChatMessage();
-        userMessage.setSessionId(session.getId());
-        userMessage.setRole("user");
-        userMessage.setContent(content.trim());
-        userMessage.setStatus("SUCCESS");
-        userMessage.setCreatedAt(now);
-        chatMessageMapper.insert(userMessage);
-
-        if ("新会话".equals(session.getTitle())) {
-            String title = content.trim();
-            if (title.length() > 30) {
-                title = title.substring(0, 30) + "...";
-            }
-            session.setTitle(title);
-        }
-        session.setUpdatedAt(now);
-        chatSessionMapper.updateById(session);
-    }
-
     /**
      * 【学习·波次 B】单条用户输入硬上限，避免一次塞爆上下文 / 费用。
      */
@@ -355,23 +349,6 @@ public class ChatService {
                     "消息过长，最多 " + max + " 个字符");
         }
         return trimmed;
-    }
-
-    private ChatMessage saveAssistantMessage(Long sessionId, String content, String status) {
-        ChatMessage message = new ChatMessage();
-        message.setSessionId(sessionId);
-        message.setRole("assistant");
-        message.setContent(content == null ? "" : content);
-        message.setStatus(status);
-        message.setCreatedAt(LocalDateTime.now());
-        chatMessageMapper.insert(message);
-
-        ChatSession session = chatSessionMapper.selectById(sessionId);
-        if (session != null) {
-            session.setUpdatedAt(LocalDateTime.now());
-            chatSessionMapper.updateById(session);
-        }
-        return message;
     }
 
     private ChatSession requireOwnedSession(Long userId, Long sessionId) {

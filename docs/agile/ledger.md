@@ -11,11 +11,14 @@
 | DW-001 | 初始化 | P1 | `README.md` 仍写着「当前仓库为项目骨架，业务功能仍在建设中」，与实际的 Iter-5 + RAG P1 严重不符 | `README.md:5` | 待排期 |
 | DW-002 | 初始化 | P2 | `AiLegalAdvisorApplicationTests` 在 H2 下未加载 schema，启动日志刷 `law_chunk` 表不存在的 WARN | `src/test/java/.../AiLegalAdvisorApplicationTests.java` | 待排期 |
 | DW-003 | 初始化 | P2 | `ChatView.vue` 1267 行，会话/SSE/材料/引用/模型切换全在一个文件，后续加功能成本递增 | `frontend/src/views/ChatView.vue` | 待排期 |
-| DW-004 | standards v1.0 | P1 | 知识库上传/删除/重切只要登录即可，无 ADMIN 校验；全站共享数据任何人可删 | `modules/knowledge/controller/LawKnowledgeController.java:70,86-88` | 已排期(T-0003) |
-| DW-005 | standards v1.0 | P1 | `ChatService.sendMessage` 一次请求写 `chat_message` + `chat_session` 未加事务，中途失败留中间态 | `modules/chat/service/ChatService.java:123-150` | 已排期(T-0004) |
+| DW-004 | standards v1.0 | P1 | 知识库上传/删除/重切只要登录即可，无 ADMIN 校验；全站共享数据任何人可删 | `modules/knowledge/controller/LawKnowledgeController.java:70,86-88` | 已关闭(T-0003, commit `feat(T-0003)`) |
+| DW-005 | standards v1.0 | P1 | `ChatService.sendMessage` 一次请求写 `chat_message` + `chat_session` 未加事务，中途失败留中间态 | `modules/chat/service/ChatService.java:123-150` | 已关闭(T-0004, commit `feat(T-0004)`) |
 | DW-006 | standards v1.0 | P2 | 集成层反向依赖业务实体：`integration.llm` / `integration.rag` import `modules.*.entity`、`mapper`，与「集成层可复用」自述矛盾 | `integration/llm/LlmProviderRegistry.java:8-9`、`integration/rag/KnowledgeRagStore.java:6-7` | 待排期 |
 | DW-007 | standards v1.0 | P2 | `AuthController.me` 用 `@AuthenticationPrincipal`，其余 controller 统一走 `SecurityUtils.requireLoginUser()` | `modules/auth/controller/AuthController.java:56` | 待排期 |
 | DW-008 | T-0003 | P2 | 项目无 web 层测试，鉴权类 DoD 只能靠 `grep` 证据，无法真实验证 403 响应（需引入 `spring-security-test` + MockMvc） | `src/test/` | 待排期（下次鉴权变更前优先） |
+| DW-009 | T-0004 | P2 | 删除会话跨 service 无事务：Controller 先删 `chat_message`/`chat_session` 再解绑 `user_file`，任一步失败留不一致（T-0004 只覆盖 chat 两张表）。**注意不可把 `unbindSession` 移入 `ChatService`**：`FileService` 已依赖 `ChatService`，反向依赖会成环（Boot 默认禁循环引用） | `modules/chat/controller/ChatController.java:74-78` | 待排期 |
+| DW-010 | T-0004 | P2 | 无 DB 层事务测试基建：H2 下 `sql.init.mode=never`、`schema.sql` 含 MySQL 专有语法、无 Mockito，事务回滚只能靠代码审查 + grep（与 DW-008 同源） | `src/test/` | 待排期 |
+| DW-011 | T-0004 | P2 | 材料上传先落盘后写库，`userFileMapper.insert` 失败会留孤儿文件，无清理/补偿（standards 裁决 I 的要求未落地） | `modules/file/service/FileService.java:50-90` | 待排期 |
 
 ## 严重度定义
 
