@@ -15,6 +15,7 @@
 | DW-005 | standards v1.0 | P1 | `ChatService.sendMessage` 一次请求写 `chat_message` + `chat_session` 未加事务，中途失败留中间态 | `modules/chat/service/ChatService.java:123-150` | 已排期(T-0004) |
 | DW-006 | standards v1.0 | P2 | 集成层反向依赖业务实体：`integration.llm` / `integration.rag` import `modules.*.entity`、`mapper`，与「集成层可复用」自述矛盾 | `integration/llm/LlmProviderRegistry.java:8-9`、`integration/rag/KnowledgeRagStore.java:6-7` | 待排期 |
 | DW-007 | standards v1.0 | P2 | `AuthController.me` 用 `@AuthenticationPrincipal`，其余 controller 统一走 `SecurityUtils.requireLoginUser()` | `modules/auth/controller/AuthController.java:56` | 待排期 |
+| DW-008 | T-0003 | P2 | 项目无 web 层测试，鉴权类 DoD 只能靠 `grep` 证据，无法真实验证 403 响应（需引入 `spring-security-test` + MockMvc） | `src/test/` | 待排期（下次鉴权变更前优先） |
 
 ## 严重度定义
 

@@ -187,12 +187,8 @@ public class LawKnowledgeService {
     }
 
     @Transactional
-    public void delete(Long userId, Long id) {
+    public void delete(Long id) {
         LawDocument doc = requireActive(id);
-        // 学习项目：登录用户可管理知识库；后续可加管理员角色
-        if (userId == null) {
-            throw new BusinessException(ResultCode.UNAUTHORIZED);
-        }
         doc.setStatus("DELETED");
         lawDocumentMapper.updateById(doc);
         softDeleteChunks(id);

@@ -20,3 +20,16 @@ mysql -uroot -p ai_legal_advisor < src/main/resources/db/schema_v8_law_chunk_art
 ```
 
 已含最新列的库无需再跑 v8。
+
+## 设置管理员
+
+知识库的上传 / 重切 / 删除、LLM 工作台等写操作要求 `ADMIN` 角色。注册用户默认是 `USER`，
+需要手工提权：
+
+````
+```sql
+UPDATE sys_user SET role = 'ADMIN' WHERE username = '你的账号';
+```
+````
+
+刷新页面（或重新登录）后生效 —— 前端 profile 来自 `/api/v1/auth/me`。

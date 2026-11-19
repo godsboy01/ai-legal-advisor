@@ -67,7 +67,7 @@ public class LawKnowledgeController {
             @RequestParam("file") MultipartFile file,
             @RequestParam("category") String category,
             @RequestParam(value = "title", required = false) String title) {
-        LoginUserDetails user = SecurityUtils.requireLoginUser();
+        LoginUserDetails user = SecurityUtils.requireAdmin();
         return Result.ok(lawKnowledgeService.upload(user.getId(), file, category, title));
     }
 
@@ -83,8 +83,8 @@ public class LawKnowledgeController {
     @Operation(summary = "删除文献及其切片")
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable("id") Long id) {
-        LoginUserDetails user = SecurityUtils.requireLoginUser();
-        lawKnowledgeService.delete(user.getId(), id);
+        SecurityUtils.requireAdmin();
+        lawKnowledgeService.delete(id);
         return Result.ok();
     }
 }

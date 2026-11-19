@@ -138,7 +138,7 @@ onMounted(() => {
     title="法律文献知识库"
     subtitle="按分类上传法规/案例文本；优先按「第×条」切片入库，对话时可引用为参考依据。"
   >
-    <el-card class="card" shadow="never">
+    <el-card v-if="userStore.isAdmin" class="card" shadow="never">
       <template #header>分类上传</template>
       <el-form label-width="88px" @submit.prevent>
         <el-form-item label="分类" required>
@@ -180,6 +180,16 @@ onMounted(() => {
       </el-form>
     </el-card>
 
+    <el-alert
+      v-else
+      class="card"
+      type="info"
+      show-icon
+      :closable="false"
+      title="只读模式"
+      description="仅管理员可上传、重切或删除文献；你可以浏览并在对话中引用。"
+    />
+
     <el-card class="card" shadow="never" v-loading="loading">
       <template #header>
         <div class="list-header">
@@ -204,7 +214,11 @@ onMounted(() => {
         </div>
       </template>
 
-      <el-table :data="documents" stripe empty-text="暂无文献，请先上传">
+      <el-table
+        :data="documents"
+        stripe
+        :empty-text="userStore.isAdmin ? '暂无文献，请先上传' : '暂无文献'"
+      >
         <el-table-column prop="id" label="ID" width="72" />
         <el-table-column prop="title" label="标题" min-width="180" show-overflow-tooltip />
         <el-table-column prop="categoryLabel" label="分类" width="110" />
@@ -226,7 +240,7 @@ onMounted(() => {
             >
               重切
             </el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button v-if="userStore.isAdmin" link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
