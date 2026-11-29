@@ -42,3 +42,6 @@ notebooks/data/
 ### Python 缓存 ###
 __pycache__/
 *.pyc
+
+### 交接归档（一次性传输物，不入库）
+/AiLegalAdvisor-handoff-*.tar.gz
