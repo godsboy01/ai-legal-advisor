@@ -46,6 +46,7 @@ API 文档：`http://localhost:8080/swagger-ui.html`（仅 dev 开启）
 
 | 文件 | 作用 |
 |---|---|
+| [docs/agile/交接书.md](docs/agile/交接书.md) | **新接手先读这个**：这套流程为什么这么设计、当前状态、换设备的开工步骤 |
 | [docs/agile/standards.md](docs/agile/standards.md) | 代码规范（从既有代码反推），**改代码前必读** |
 | [docs/agile/团队手册.md](docs/agile/团队手册.md) | 三角色协作流程、角色卡、任务书模板 |
 | [docs/agile/BOARD.md](docs/agile/BOARD.md) | 任务看板（只有 PM 写） |
