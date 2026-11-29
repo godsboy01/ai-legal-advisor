@@ -45,3 +45,6 @@ __pycache__/
 
 ### 交接归档（一次性传输物，不入库）
 /AiLegalAdvisor-handoff-*.tar.gz
+
+### macOS 系统文件 ###
+.DS_Store
