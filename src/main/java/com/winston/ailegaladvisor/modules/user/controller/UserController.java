@@ -4,6 +4,7 @@ import com.winston.ailegaladvisor.common.result.Result;
 import com.winston.ailegaladvisor.common.security.SecurityUtils;
 import com.winston.ailegaladvisor.modules.user.dto.UserCreateRequest;
 import com.winston.ailegaladvisor.modules.user.dto.UserResponse;
+import com.winston.ailegaladvisor.modules.oplog.annotation.OpLog;
 import com.winston.ailegaladvisor.modules.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -30,6 +31,7 @@ public class UserController {
 
     private final UserService userService;
 
+    @OpLog(module = "人员管理", action = "用户列表", recordParams = false)
     @Operation(summary = "用户列表")
     @GetMapping
     public Result<List<UserResponse>> list() {
@@ -37,6 +39,7 @@ public class UserController {
         return Result.ok(userService.listUsers());
     }
 
+    @OpLog(module = "人员管理", action = "创建用户")
     @Operation(summary = "创建用户")
     @PostMapping
     public Result<UserResponse> create(@Valid @RequestBody UserCreateRequest request) {
