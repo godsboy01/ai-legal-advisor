@@ -42,25 +42,28 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public Result<Void> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
+    public ResponseEntity<Result<Void>> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
         String message = ex.getBindingResult().getFieldErrors().stream()
                 .map(this::formatFieldError)
                 .collect(Collectors.joining("; "));
-        return Result.fail(ResultCode.BAD_REQUEST.getCode(), message);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Result.fail(ResultCode.BAD_REQUEST.getCode(), message));
     }
 
     @ExceptionHandler(BindException.class)
-    public Result<Void> handleBindException(BindException ex) {
+    public ResponseEntity<Result<Void>> handleBindException(BindException ex) {
         String message = ex.getFieldErrors().stream()
                 .map(this::formatFieldError)
                 .collect(Collectors.joining("; "));
-        return Result.fail(ResultCode.BAD_REQUEST.getCode(), message);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Result.fail(ResultCode.BAD_REQUEST.getCode(), message));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public Result<Void> handleHttpMessageNotReadable(HttpMessageNotReadableException ex) {
+    public ResponseEntity<Result<Void>> handleHttpMessageNotReadable(HttpMessageNotReadableException ex) {
         log.warn("请求体解析失败: {}", ex.getMessage());
-        return Result.fail(ResultCode.BAD_REQUEST.getCode(), "请求体格式错误");
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Result.fail(ResultCode.BAD_REQUEST.getCode(), "请求体格式错误"));
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
