@@ -1,12 +1,13 @@
 package com.winston.ailegaladvisor.integration.rag;
 
+import cn.hutool.http.HttpRequest;
+import cn.hutool.http.HttpResponse;
+import cn.hutool.json.JSONUtil;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestClient;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -15,29 +16,35 @@ import java.util.Map;
 
 /**
  * 本地 BGE + Chroma Python 服务客户端。
+ * <p>
+ * 【学习】Spring Boot 4 不自动提供 RestClient.Builder / com.fasterxml ObjectMapper Bean，
+ * 此处与 ChatService / OpLog 一致，用 Hutool HttpRequest + JSONUtil。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class ChromaRagClient {
 
+    private static final int TIMEOUT_MS = 300_000;
+
     private final RagProperties ragProperties;
 
-    private RestClient client() {
+    private String baseUrl() {
         String base = ragProperties.getChromaBaseUrl();
         if (!StringUtils.hasText(base)) {
             base = "http://127.0.0.1:8001";
         }
-        return RestClient.builder().baseUrl(base.trim().replaceAll("/+$", "")).build();
+        return base.trim().replaceAll("/+$", "");
     }
 
     public boolean healthOk() {
         try {
-            HealthResponse body = client().get()
-                    .uri("/health")
-                    .retrieve()
-                    .body(HealthResponse.class);
-            return body != null && body.isOk();
+            String body = HttpRequest.get(baseUrl() + "/health")
+                    .timeout(5_000)
+                    .execute()
+                    .body();
+            HealthResponse resp = JSONUtil.toBean(body, HealthResponse.class);
+            return resp != null && resp.isOk();
         } catch (Exception ex) {
             log.warn("Chroma RAG 健康检查失败: {}", ex.getMessage());
             return false;
@@ -50,12 +57,15 @@ public class ChromaRagClient {
         }
         UpsertRequest req = new UpsertRequest();
         req.setItems(items);
-        client().post()
-                .uri("/rag/upsert")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(req)
-                .retrieve()
-                .toBodilessEntity();
+        try (HttpResponse response = HttpRequest.post(baseUrl() + "/rag/upsert")
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .body(JSONUtil.toJsonStr(req))
+                .timeout(TIMEOUT_MS)
+                .execute()) {
+            if (!response.isOk()) {
+                throw new IllegalStateException("HTTP " + response.getStatus() + ": " + response.body());
+            }
+        }
     }
 
     public Map<Long, Double> query(String query, int topK) {
@@ -66,27 +76,34 @@ public class ChromaRagClient {
         QueryRequest req = new QueryRequest();
         req.setQuery(query);
         req.setTopK(topK);
-        QueryResponse body = client().post()
-                .uri("/rag/query")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(req)
-                .retrieve()
-                .body(QueryResponse.class);
-        if (body == null || body.getHits() == null) {
-            return scores;
-        }
-        for (Hit hit : body.getHits()) {
-            if (hit == null || !StringUtils.hasText(hit.getId())) {
-                continue;
+        try (HttpResponse response = HttpRequest.post(baseUrl() + "/rag/query")
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .body(JSONUtil.toJsonStr(req))
+                .timeout(60_000)
+                .execute()) {
+            if (!response.isOk()) {
+                log.warn("Chroma query HTTP {}: {}", response.getStatus(), response.body());
+                return scores;
             }
-            try {
-                Long id = Long.parseLong(hit.getId().trim());
-                if (hit.getScore() > 0) {
-                    scores.put(id, hit.getScore());
+            QueryResponse body = JSONUtil.toBean(response.body(), QueryResponse.class);
+            if (body == null || body.getHits() == null) {
+                return scores;
+            }
+            for (Hit hit : body.getHits()) {
+                if (hit == null || !StringUtils.hasText(hit.getId())) {
+                    continue;
                 }
-            } catch (NumberFormatException ignored) {
-                // skip non-numeric probe ids like probe-lease-703
+                try {
+                    Long id = Long.parseLong(hit.getId().trim());
+                    if (hit.getScore() > 0) {
+                        scores.put(id, hit.getScore());
+                    }
+                } catch (NumberFormatException ignored) {
+                    // skip non-numeric probe ids
+                }
             }
+        } catch (Exception ex) {
+            log.warn("Chroma query 失败: {}", ex.getMessage());
         }
         return scores;
     }
@@ -97,12 +114,7 @@ public class ChromaRagClient {
         }
         DeleteRequest req = new DeleteRequest();
         req.setDocumentId(String.valueOf(documentId));
-        client().post()
-                .uri("/rag/delete")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(req)
-                .retrieve()
-                .toBodilessEntity();
+        postDelete(req);
     }
 
     public void deleteByIds(List<String> ids) {
@@ -111,12 +123,19 @@ public class ChromaRagClient {
         }
         DeleteRequest req = new DeleteRequest();
         req.setIds(ids);
-        client().post()
-                .uri("/rag/delete")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(req)
-                .retrieve()
-                .toBodilessEntity();
+        postDelete(req);
+    }
+
+    private void postDelete(DeleteRequest req) {
+        try (HttpResponse response = HttpRequest.post(baseUrl() + "/rag/delete")
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .body(JSONUtil.toJsonStr(req))
+                .timeout(30_000)
+                .execute()) {
+            if (!response.isOk()) {
+                throw new IllegalStateException("HTTP " + response.getStatus() + ": " + response.body());
+            }
+        }
     }
 
     @Data
