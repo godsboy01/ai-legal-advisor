@@ -116,4 +116,4 @@ A verbal “fixed” does not count as done.
 | Weakening checks just to make them green | Fix the code; if the rule is wrong, change it in its own commit and say why |
 | Business modules calling a vendor SDK or assembling HTTP JSON | Inject only `LlmGateway` / `RagFacade` / `FileStorage` |
 | Same-class call to a `@Transactional` method | Put transactional methods on a public method of a separate bean |
-| Knowledge-base writes that only check login | `SecurityUtils.requireAdmin()` |
+| Knowledge-base writes or user management that only check login | `SecurityUtils.requireAdmin()` |

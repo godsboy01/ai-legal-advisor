@@ -20,7 +20,7 @@ const router = createRouter({
       path: '/users',
       name: 'users',
       component: HomeView,
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, requiresAdmin: true },
     },
     {
       path: '/law-library',

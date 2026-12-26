@@ -117,4 +117,4 @@ cd frontend; npm run dev
 | 为了让检查变绿而放宽检查 | 修代码；规则真错了就单开变更并说明 |
 | 业务模块直接调厂商 SDK，或自己拼 HTTP JSON | 只注入 `LlmGateway` / `RagFacade` / `FileStorage` |
 | 同类内部调用带 `@Transactional` 的方法 | 事务方法放在独立 bean 的 public 方法上 |
-| 知识库写操作只做登录校验 | `SecurityUtils.requireAdmin()` |
+| 知识库写操作或用户管理只做登录校验 | `SecurityUtils.requireAdmin()` |

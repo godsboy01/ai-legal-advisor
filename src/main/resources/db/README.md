@@ -23,7 +23,7 @@ mysql -uroot -p ai_legal_advisor < src/main/resources/db/schema_v8_law_chunk_art
 
 ## 设置管理员
 
-知识库的上传 / 重切 / 删除、LLM 工作台等写操作要求 `ADMIN` 角色。注册用户默认是 `USER`，
+知识库的上传 / 重切 / 删除、LLM 工作台、人员管理（`/api/users`）要求 `ADMIN` 角色。注册用户默认是 `USER`，
 需要手工提权：
 
 ````

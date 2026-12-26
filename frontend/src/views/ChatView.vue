@@ -560,7 +560,14 @@ onUnmounted(() => {
           LLM 工作台
         </button>
         <button class="footer-btn" type="button" @click="router.push('/law-library')">法律文献</button>
-        <button class="footer-btn" type="button" @click="router.push('/users')">人员管理</button>
+        <button
+          v-if="userStore.isAdmin"
+          class="footer-btn"
+          type="button"
+          @click="router.push('/users')"
+        >
+          人员管理
+        </button>
         <button class="footer-btn ghost" type="button" @click="handleLogout">退出登录</button>
       </div>
     </aside>

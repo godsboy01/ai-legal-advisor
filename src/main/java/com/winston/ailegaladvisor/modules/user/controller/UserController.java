@@ -1,6 +1,7 @@
 package com.winston.ailegaladvisor.modules.user.controller;
 
 import com.winston.ailegaladvisor.common.result.Result;
+import com.winston.ailegaladvisor.common.security.SecurityUtils;
 import com.winston.ailegaladvisor.modules.user.dto.UserCreateRequest;
 import com.winston.ailegaladvisor.modules.user.dto.UserResponse;
 import com.winston.ailegaladvisor.modules.user.service.UserService;
@@ -32,12 +33,14 @@ public class UserController {
     @Operation(summary = "用户列表")
     @GetMapping
     public Result<List<UserResponse>> list() {
+        SecurityUtils.requireAdmin();
         return Result.ok(userService.listUsers());
     }
 
     @Operation(summary = "创建用户")
     @PostMapping
     public Result<UserResponse> create(@Valid @RequestBody UserCreateRequest request) {
+        SecurityUtils.requireAdmin();
         return Result.ok(userService.createUser(request));
     }
 }
