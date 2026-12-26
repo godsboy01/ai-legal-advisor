@@ -1,8 +1,8 @@
 # AiLegalAdvisor
 
-AI 法律顾问后端服务，基于 Spring Boot 构建，面向法律咨询相关场景提供 Web API 能力。
+AI 法律顾问。Spring Boot 4.1 + Vue3 + MyBatis-Plus + MySQL + LangChain4j 单体应用，提供登录鉴权、流式咨询、材料上传、法规知识库 RAG，以及多厂商 LLM 配置。
 
-> 当前仓库为项目骨架，业务功能仍在建设中。
+Agent 入口见 [AGENTS.md](AGENTS.md)。协作流程见 [docs/agile/交接书.md](docs/agile/交接书.md)。
 
 ## 技术栈
 
@@ -10,95 +10,69 @@ AI 法律顾问后端服务，基于 Spring Boot 构建，面向法律咨询相�
 |------|-------------|
 | Java | 17 |
 | Spring Boot | 4.1.0 |
-| 构建工具 | Maven |
-| Web | Spring WebMVC |
+| 前端 | Vue 3 + TypeScript + Element Plus（`frontend/`） |
 | 数据库 | MySQL（`mysql-connector-j`） |
-| 其他 | Lombok、Spring Boot DevTools |
+| AI | LangChain4j；本地 RAG 为 BGE-M3 + Chroma（`notebooks/rag_service/`） |
 
 ## 环境要求
 
 - JDK 17+
-- Maven 3.8+（也可直接使用项目自带的 `./mvnw`）
-- 本地 MySQL（推荐通过 Homebrew 安装）
+- Node 22.18+ 或 24.12+
+- 本地 MySQL，库名 `ai_legal_advisor`（起服务时需要；测试走 H2）
+- 可选：本地 RAG 服务，默认 `http://127.0.0.1:8001`
 
 ## 快速开始
 
-### 1. 启动 MySQL
+### 1. 初始化数据库
 
-```bash
-brew services start mysql
-```
+执行 `src/main/resources/db/schema.sql`。存量库按同目录 `schema_vN_*.sql` 增量升级。
 
-常用命令：
-
-```bash
-brew services stop mysql
-brew services restart mysql
-brew services list
-```
-
-### 2. 配置应用（多环境）
+### 2. 配置应用
 
 | 文件 | 用途 |
 |------|------|
 | `application.yml` | 公共配置；默认激活 `dev` |
-| `application-dev.yml` | 本地开发（MySQL、SQL 日志、CORS） |
+| `application-dev.yml` | 本地开发（MySQL、SQL 日志、CORS、RAG） |
 | `application-test.yml` | 单元测试（H2 内存库） |
 
-本地数据源可改 `application-dev.yml`，或用环境变量覆盖：`DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USERNAME` / `DB_PASSWORD`。
+数据源可用环境变量覆盖：`DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USERNAME` / `DB_PASSWORD`。
 
-### 3. 启动项目
+### 3. 启动
 
 ```bash
-# 默认 spring.profiles.default=dev
+# 可选：先起 RAG，否则检索降级为关键词
+# 见 notebooks/rag_service/README.md
+
 ./mvnw spring-boot:run
-
-# 显式指定环境
-./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+cd frontend && npm ci && npm run dev
 ```
 
-或在 IDE 中运行主类：
+Windows 可用 `.\mvnw.cmd`，RAG 可用 `.\notebooks\rag_service\start_rag_windows.ps1`。
 
-```text
-com.winston.ailegaladvisor.AiLegalAdvisorApplication
-```
+- 后端：`http://localhost:8080`
+- 前端：端口以 `frontend/vite.config.ts` 为准，默认 `http://localhost:5173`
+- API 文档（仅 dev）：`http://localhost:8080/swagger-ui.html`
 
-启动成功后，默认访问地址一般为：`http://localhost:8080`
-
-### 4. 运行测试
+### 4. 健康检查与测试
 
 ```bash
-# 测试类已 @ActiveProfiles("test")，使用 H2，无需本机 MySQL
+./scripts/verify.sh
 ./mvnw test
 ```
+
+Windows 请用 Git Bash 跑 `verify.sh`。
 
 ## 项目结构
 
 ```text
 AiLegalAdvisor/
-├── src/main/java/com/winston/ailegaladvisor/
-│   └── AiLegalAdvisorApplication.java   # 启动入口
-├── src/main/resources/
-│   ├── application.yml                  # 公共配置
-│   ├── application-dev.yml              # 开发环境
-│   └── application-test.yml             # 测试环境
-├── src/test/java/                       # 单元 / 集成测试
-├── pom.xml                              # Maven 依赖与构建配置
-└── mvnw / mvnw.cmd                      # Maven Wrapper
+├── src/main/java/com/winston/ailegaladvisor/   # 后端
+├── src/main/resources/db/                      # schema
+├── frontend/                                   # Vue 前端
+├── notebooks/rag_service/                      # 本地 BGE + Chroma
+├── scripts/verify.sh                           # 健康检查
+└── docs/agile/                                 # 协作流程
 ```
-
-## 坐标信息
-
-- **GroupId**：`com.winston`
-- **ArtifactId**：`AiLegalAdvisor`
-- **Version**：`0.0.1-SNAPSHOT`
-- **Package**：`com.winston.ailegaladvisor`
-
-## 后续规划
-
-- 完善 MySQL 数据模型与持久层
-- 提供法律咨询相关 REST API
-- 接入 AI 能力，支持智能问答 / 文书辅助等场景
 
 ## License
 
