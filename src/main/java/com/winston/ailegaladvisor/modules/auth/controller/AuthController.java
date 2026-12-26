@@ -6,6 +6,7 @@ import com.winston.ailegaladvisor.modules.auth.dto.LoginRequest;
 import com.winston.ailegaladvisor.modules.auth.dto.LoginResponse;
 import com.winston.ailegaladvisor.modules.auth.dto.RegisterRequest;
 import com.winston.ailegaladvisor.modules.auth.service.AuthService;
+import com.winston.ailegaladvisor.common.security.SecurityUtils;
 import com.winston.ailegaladvisor.modules.oplog.annotation.OpLog;
 import com.winston.ailegaladvisor.modules.user.dto.UserResponse;
 import com.winston.ailegaladvisor.security.LoginUserDetails;
@@ -14,7 +15,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -53,7 +53,8 @@ public class AuthController {
     @OpLog(module = "认证", action = "查询当前用户", recordParams = false)
     @Operation(summary = "当前用户", security = @SecurityRequirement(name = "bearerAuth"))
     @GetMapping("/me")
-    public Result<UserResponse> me(@AuthenticationPrincipal LoginUserDetails principal) {
+    public Result<UserResponse> me() {
+        LoginUserDetails principal = SecurityUtils.requireLoginUser();
         return Result.ok(authService.currentUser(principal));
     }
 }
