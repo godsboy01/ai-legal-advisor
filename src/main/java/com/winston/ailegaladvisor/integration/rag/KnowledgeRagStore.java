@@ -1,10 +1,7 @@
 package com.winston.ailegaladvisor.integration.rag;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.winston.ailegaladvisor.integration.llm.LlmModelConfig;
 import com.winston.ailegaladvisor.integration.llm.LlmProperties;
-import com.winston.ailegaladvisor.modules.knowledge.entity.LawChunkRecord;
-import com.winston.ailegaladvisor.modules.knowledge.mapper.LawChunkMapper;
 import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
@@ -38,13 +35,13 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class KnowledgeRagStore implements LawRetriever {
 
-    private final LawChunkMapper lawChunkMapper;
+    private final LawChunkSource lawChunkSource;
     private final LlmProperties llmProperties;
     private final RagProperties ragProperties;
     private final ChromaRagClient chromaRagClient;
 
     /** chunkId → 切片 */
-    private final Map<Long, LawChunkRecord> chunkMap = new ConcurrentHashMap<>();
+    private final Map<Long, LawChunkSnapshot> chunkMap = new ConcurrentHashMap<>();
     private InMemoryEmbeddingStore<TextSegment> embeddingStore;
     private EmbeddingModel embeddingModel;
     private boolean embeddingReady;
@@ -60,21 +57,19 @@ public class KnowledgeRagStore implements LawRetriever {
         embeddingStore = new InMemoryEmbeddingStore<>();
         embeddingReady = false;
         vectorBackend = "none";
-        List<LawChunkRecord> rows;
+        List<LawChunkSnapshot> rows;
         try {
-            rows = lawChunkMapper.selectList(new LambdaQueryWrapper<LawChunkRecord>()
-                    .eq(LawChunkRecord::getStatus, "ACTIVE")
-                    .orderByAsc(LawChunkRecord::getId));
+            rows = lawChunkSource.loadActive();
         } catch (Exception ex) {
             log.warn("【学习】知识库表未就绪，跳过索引加载: {}", ex.getMessage());
             return;
         }
-        for (LawChunkRecord row : rows) {
+        for (LawChunkSnapshot row : rows) {
             chunkMap.put(row.getId(), row);
         }
         initVectorBackend();
         if (embeddingReady && ragProperties.useMemoryEmbedding()) {
-            for (LawChunkRecord row : rows) {
+            for (LawChunkSnapshot row : rows) {
                 addMemoryEmbedding(row);
             }
         }
@@ -90,11 +85,11 @@ public class KnowledgeRagStore implements LawRetriever {
                 chunkMap.size(), embeddingReady, vectorBackend);
     }
 
-    public synchronized void upsertChunks(List<LawChunkRecord> rows) {
+    public synchronized void upsertChunks(List<LawChunkSnapshot> rows) {
         if (rows == null || rows.isEmpty()) {
             return;
         }
-        for (LawChunkRecord row : rows) {
+        for (LawChunkSnapshot row : rows) {
             chunkMap.put(row.getId(), row);
             if (embeddingReady && ragProperties.useMemoryEmbedding()) {
                 addMemoryEmbedding(row);
@@ -131,7 +126,7 @@ public class KnowledgeRagStore implements LawRetriever {
         if (!embeddingReady || !ragProperties.useMemoryEmbedding()) {
             return;
         }
-        for (LawChunkRecord row : chunkMap.values()) {
+        for (LawChunkSnapshot row : chunkMap.values()) {
             addMemoryEmbedding(row);
         }
     }
@@ -170,7 +165,7 @@ public class KnowledgeRagStore implements LawRetriever {
         if (tokens.isEmpty() && !StringUtils.hasText(query)) {
             return scores;
         }
-        for (LawChunkRecord row : chunkMap.values()) {
+        for (LawChunkSnapshot row : chunkMap.values()) {
             double score = LexicalScorer.score(row.getTitle(), row.getContent(), tokens, query);
             score += LexicalScorer.articleBonus(query, row.getArticleNo());
             if (score > 0) {
@@ -268,7 +263,7 @@ public class KnowledgeRagStore implements LawRetriever {
             if (!LexicalScorer.passRelativeThreshold(entry.getValue(), max)) {
                 continue;
             }
-            LawChunkRecord row = chunkMap.get(entry.getKey());
+            LawChunkSnapshot row = chunkMap.get(entry.getKey());
             if (row == null) {
                 continue;
             }
@@ -352,7 +347,7 @@ public class KnowledgeRagStore implements LawRetriever {
         return llmProperties.getBaseUrl();
     }
 
-    private void addMemoryEmbedding(LawChunkRecord row) {
+    private void addMemoryEmbedding(LawChunkSnapshot row) {
         if (!embeddingReady || embeddingModel == null) {
             return;
         }
@@ -374,9 +369,9 @@ public class KnowledgeRagStore implements LawRetriever {
         }
     }
 
-    private List<ChromaRagClient.UpsertItem> toUpsertItems(List<LawChunkRecord> rows) {
+    private List<ChromaRagClient.UpsertItem> toUpsertItems(List<LawChunkSnapshot> rows) {
         List<ChromaRagClient.UpsertItem> items = new ArrayList<>(rows.size());
-        for (LawChunkRecord row : rows) {
+        for (LawChunkSnapshot row : rows) {
             if (row.getId() == null) {
                 continue;
             }
@@ -393,7 +388,7 @@ public class KnowledgeRagStore implements LawRetriever {
         return items;
     }
 
-    private static String buildEmbedText(LawChunkRecord row) {
+    private static String buildEmbedText(LawChunkSnapshot row) {
         StringBuilder sb = new StringBuilder();
         if (StringUtils.hasText(row.getTitle())) {
             sb.append(row.getTitle()).append('\n');
@@ -408,7 +403,7 @@ public class KnowledgeRagStore implements LawRetriever {
         return sb.toString();
     }
 
-    private static LawCitation toCitation(LawChunkRecord row, double score) {
+    private static LawCitation toCitation(LawChunkSnapshot row, double score) {
         return new LawCitation(
                 "doc-" + row.getDocumentId() + "#" + row.getChunkIndex(),
                 row.getTitle(),

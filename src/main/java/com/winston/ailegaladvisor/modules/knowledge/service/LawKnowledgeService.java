@@ -5,6 +5,7 @@ import com.winston.ailegaladvisor.common.exception.BusinessException;
 import com.winston.ailegaladvisor.common.result.ResultCode;
 import com.winston.ailegaladvisor.integration.rag.KnowledgeRagStore;
 import com.winston.ailegaladvisor.integration.rag.RagProperties;
+import com.winston.ailegaladvisor.modules.knowledge.support.DbLawChunkSource;
 import com.winston.ailegaladvisor.integration.storage.FileStorage;
 import com.winston.ailegaladvisor.integration.storage.StoredObject;
 import com.winston.ailegaladvisor.modules.knowledge.domain.LawCategory;
@@ -147,7 +148,7 @@ public class LawKnowledgeService {
 
         try {
             List<LawChunkRecord> records = persistChunks(doc, category, plainText);
-            knowledgeRagStore.upsertChunks(records);
+            knowledgeRagStore.upsertChunks(records.stream().map(DbLawChunkSource::toSnapshot).toList());
             log.info("法律文献已入库 documentId={} chunks={} category={}", doc.getId(), records.size(), category);
             return detail(doc.getId(), false);
         } catch (RuntimeException ex) {
@@ -181,7 +182,7 @@ public class LawKnowledgeService {
         knowledgeRagStore.removeByDocumentId(doc.getId());
 
         List<LawChunkRecord> records = persistChunks(doc, category, plainText);
-        knowledgeRagStore.upsertChunks(records);
+        knowledgeRagStore.upsertChunks(records.stream().map(DbLawChunkSource::toSnapshot).toList());
         log.info("法律文献已重切 documentId={} chunks={}", doc.getId(), records.size());
         return detail(doc.getId(), true);
     }

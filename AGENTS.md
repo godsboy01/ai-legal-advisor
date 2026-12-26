@@ -58,7 +58,7 @@ cd frontend; npm run dev
 | 路径 | 放什么 | 允许依赖 |
 |---|---|---|
 | `modules/<域>/` | controller / service / mapper / entity / dto | `common.*`、`LlmGateway` / `RagFacade` / `FileStorage` |
-| `integration.*` | LLM / RAG / 存储实现 | 可依赖 `modules.*.entity` / `mapper`；禁止依赖 service / controller |
+| `integration.*` | LLM / RAG / 存储实现 | 禁止依赖 `modules.*`；业务数据经 `LlmProviderCatalog` / `LawChunkSource` 端口读取 |
 | `common.*` | 统一响应、异常、限流、MDC、`SecurityUtils` | 不依赖业务模块 |
 | `frontend/src/` | 页面与 API 封装 | 只打 `/api` |
 | `notebooks/rag_service/` | 本地向量服务 | 默认只绑 `127.0.0.1` |
@@ -69,7 +69,7 @@ cd frontend; npm run dev
 
 | 项 | 状态 |
 |---|---|
-| 后端测试 | 以 `verify.sh` 实测为准；H2 无 `law_chunk` 的 WARN 属预期 |
+| 后端测试 | 以 `verify.sh` 实测为准；测试 profile 加载 `schema-h2.sql` |
 | 前端类型检查 / 构建 | 0 错误可通过；chunk >500kB 警告可忽略 |
 | RAG | 先起 RAG 时，后端日志应为 `backend=chroma`；全量 upsert 会拉长启动 |
 | 冒烟 | 2026-12-26 本机已跑通：登录 → 流式提问 → 引用抽屉 → 上传材料。这不是每次提交的门禁 |

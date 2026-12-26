@@ -57,7 +57,7 @@ cd frontend; npm run dev
 | Path | What lives here | Allowed dependencies |
 |---|---|---|
 | `modules/<domain>/` | controller / service / mapper / entity / dto | `common.*`, `LlmGateway` / `RagFacade` / `FileStorage` |
-| `integration.*` | LLM / RAG / storage implementations | May use `modules.*.entity` / `mapper`; must not use service / controller |
+| `integration.*` | LLM / RAG / storage implementations | Must not depend on `modules.*`; read business data through `LlmProviderCatalog` / `LawChunkSource` |
 | `common.*` | Unified response, exceptions, rate limit, MDC, `SecurityUtils` | Must not depend on business modules |
 | `frontend/src/` | Pages and API wrappers | Calls `/api` only |
 | `notebooks/rag_service/` | Local vector service | Bind `127.0.0.1` by default |
@@ -68,7 +68,7 @@ Copy the neighboring module’s existing style for new work. Details: [docs/agil
 
 | Item | Status |
 |---|---|
-| Backend tests | Trust the latest `verify.sh` run; H2 missing `law_chunk` WARN is expected |
+| Backend tests | Trust the latest `verify.sh` run. The test profile loads `schema-h2.sql` |
 | Frontend type-check / build | Pass with 0 errors; chunk >500kB warning can be ignored |
 | RAG | If RAG starts first, backend logs should show `backend=chroma`; full upsert lengthens startup |
 | Smoke | Passed locally on 2026-12-26: login → streaming question → citation drawer → file upload. This is not a per-commit gate |

@@ -9,6 +9,7 @@ import com.winston.ailegaladvisor.integration.llm.LlmKeyCipher;
 import com.winston.ailegaladvisor.integration.llm.LlmMessage;
 import com.winston.ailegaladvisor.integration.llm.LlmModelBeans;
 import com.winston.ailegaladvisor.integration.llm.LlmProviderRegistry;
+import com.winston.ailegaladvisor.integration.llm.LlmProviderSnapshot;
 import com.winston.ailegaladvisor.integration.llm.OpenAiCompatClientFactory;
 import com.winston.ailegaladvisor.modules.llmconfig.domain.LlmVendor;
 import com.winston.ailegaladvisor.modules.llmconfig.dto.LlmProviderOptionResponse;
@@ -65,7 +66,7 @@ public class LlmProviderService {
 
     public List<LlmProviderOptionResponse> listOptions() {
         List<LlmProviderOptionResponse> options = new ArrayList<>();
-        for (LlmProvider row : providerRegistry.listEnabled()) {
+        for (LlmProviderSnapshot row : providerRegistry.listEnabled()) {
             options.add(toOption(row, false));
         }
         if (options.isEmpty()) {
@@ -241,7 +242,7 @@ public class LlmProviderService {
         return response;
     }
 
-    private LlmProviderOptionResponse toOption(LlmProvider row, boolean fallback) {
+    private LlmProviderOptionResponse toOption(LlmProviderSnapshot row, boolean fallback) {
         LlmProviderOptionResponse option = new LlmProviderOptionResponse();
         option.setId(row.getId());
         option.setName(row.getName());
