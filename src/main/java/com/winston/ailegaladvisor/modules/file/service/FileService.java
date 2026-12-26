@@ -83,7 +83,16 @@ public class FileService {
         entity.setStorageKey(stored.storageKey());
         entity.setStatus("ACTIVE");
         entity.setCreatedAt(LocalDateTime.now());
-        userFileMapper.insert(entity);
+        try {
+            userFileMapper.insert(entity);
+        } catch (RuntimeException ex) {
+            try {
+                fileStorage.delete(stored.storageKey());
+            } catch (Exception cleanupEx) {
+                log.warn("材料落库失败后清理物理文件失败 key={}: {}", stored.storageKey(), cleanupEx.getMessage());
+            }
+            throw ex;
+        }
 
         log.info("材料上传成功 fileId={} sessionId={} size={}", entity.getId(), sessionId, stored.sizeBytes());
         return toResponse(entity);
