@@ -88,7 +88,10 @@ run_check() {
 }
 
 backend_test()  { ( cd "$ROOT" &&          "$ROOT/mvnw" -B test ); }
-frontend_tc()   { ( cd "$ROOT/frontend" && npm run --silent type-check ); }
+frontend_tc()   {
+  rm -f "$ROOT/frontend/node_modules/.tmp/tsconfig.app.tsbuildinfo"
+  ( cd "$ROOT/frontend" && npm run --silent type-check )
+}
 frontend_bld()  { ( cd "$ROOT/frontend" && npm run --silent build-only ); }
 
 # ─────────────────────────────────────────────────────────────
