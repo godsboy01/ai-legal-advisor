@@ -40,6 +40,11 @@ public enum LlmVendor {
         return defaultModel;
     }
 
+    /** 云厂商必须有真实 Key；CUSTOM 本地端点允许空 Key。 */
+    public boolean requiresApiKey() {
+        return this != CUSTOM;
+    }
+
     public static Optional<LlmVendor> fromCode(String code) {
         if (code == null || code.isBlank()) {
             return Optional.empty();

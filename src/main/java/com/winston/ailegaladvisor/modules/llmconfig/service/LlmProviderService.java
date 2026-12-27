@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.winston.ailegaladvisor.common.exception.BusinessException;
 import com.winston.ailegaladvisor.common.result.ResultCode;
+import com.winston.ailegaladvisor.integration.llm.LlmApiKeys;
 import com.winston.ailegaladvisor.integration.llm.LlmEndpoint;
 import com.winston.ailegaladvisor.integration.llm.LlmKeyCipher;
 import com.winston.ailegaladvisor.integration.llm.LlmMessage;
@@ -90,7 +91,7 @@ public class LlmProviderService {
         LlmVendor vendor = requireVendor(request.getVendor());
         String code = normalizeCode(request.getCode());
         assertCodeUnique(code, null);
-        if (!StringUtils.hasText(request.getApiKey())) {
+        if (vendor.requiresApiKey() && !StringUtils.hasText(request.getApiKey())) {
             throw new BusinessException(ResultCode.BAD_REQUEST.getCode(), "请填写 API Key");
         }
 
@@ -156,9 +157,10 @@ public class LlmProviderService {
             baseUrl = request.getBaseUrl();
             apiKey = request.getApiKey();
             model = request.getModel();
-            if (!StringUtils.hasText(baseUrl) || !StringUtils.hasText(apiKey) || !StringUtils.hasText(model)) {
-                throw new BusinessException(ResultCode.BAD_REQUEST.getCode(), "请填写 baseUrl / apiKey / model");
+            if (!StringUtils.hasText(baseUrl) || !StringUtils.hasText(model)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST.getCode(), "请填写 baseUrl / model");
             }
+            apiKey = LlmApiKeys.forClient(apiKey);
         }
         try {
             LlmModelBeans beans = clientFactory.buildEphemeral(baseUrl, apiKey, model);
@@ -182,7 +184,10 @@ public class LlmProviderService {
         row.setIsDefault(Boolean.TRUE.equals(request.getIsDefault()));
         row.setSortOrder(request.getSortOrder() == null ? 0 : request.getSortOrder());
         if (creating || StringUtils.hasText(request.getApiKey())) {
-            row.setApiKeyEnc(llmKeyCipher.encrypt(request.getApiKey().trim()));
+            String plain = StringUtils.hasText(request.getApiKey())
+                    ? request.getApiKey().trim()
+                    : LlmApiKeys.LOCAL_PLACEHOLDER;
+            row.setApiKeyEnc(llmKeyCipher.encrypt(plain));
         }
     }
 
@@ -229,7 +234,8 @@ public class LlmProviderService {
         response.setVendorLabel(LlmVendor.fromCode(row.getVendor()).map(LlmVendor::getLabel).orElse(row.getVendor()));
         response.setBaseUrl(row.getBaseUrl());
         try {
-            response.setApiKeyMasked(LlmKeyCipher.mask(llmKeyCipher.decrypt(row.getApiKeyEnc())));
+            String plain = llmKeyCipher.decrypt(row.getApiKeyEnc());
+            response.setApiKeyMasked(LlmApiKeys.isBlankOrPlaceholder(plain) ? "" : LlmKeyCipher.mask(plain));
         } catch (Exception ex) {
             response.setApiKeyMasked("****");
         }

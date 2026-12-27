@@ -60,7 +60,7 @@ public class LlmProviderRegistry {
 
     private LlmEndpoint toEndpoint(LlmProviderSnapshot row) {
         String plain = llmKeyCipher.decrypt(row.getApiKeyEnc());
-        if (!StringUtils.hasText(plain)) {
+        if (!StringUtils.hasText(plain) && !"CUSTOM".equalsIgnoreCase(row.getVendor())) {
             throw new BusinessException(ResultCode.INTERNAL_ERROR.getCode(), "模型密钥无效");
         }
         return new LlmEndpoint(
@@ -68,7 +68,7 @@ public class LlmProviderRegistry {
                 row.getName(),
                 row.getVendor(),
                 row.getBaseUrl(),
-                plain,
+                LlmApiKeys.forClient(plain),
                 row.getModel(),
                 row.getUpdatedAt(),
                 false);

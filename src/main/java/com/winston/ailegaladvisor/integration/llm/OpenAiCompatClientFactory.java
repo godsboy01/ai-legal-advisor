@@ -41,7 +41,10 @@ public class OpenAiCompatClientFactory {
     }
 
     public LlmModelBeans getOrCreate(LlmEndpoint endpoint) {
-        if (endpoint == null || !StringUtils.hasText(endpoint.apiKey())) {
+        if (endpoint == null) {
+            throw new IllegalStateException("LLM 端点缺少 apiKey");
+        }
+        if (!StringUtils.hasText(endpoint.apiKey()) && !"CUSTOM".equalsIgnoreCase(endpoint.vendor())) {
             throw new IllegalStateException("LLM 端点缺少 apiKey");
         }
         return cache.computeIfAbsent(endpoint.cacheKey(), key -> build(endpoint));
@@ -143,7 +146,7 @@ public class OpenAiCompatClientFactory {
         String model = StringUtils.hasText(endpoint.model()) ? endpoint.model() : llmProperties.getModel();
 
         ChatModel chatModel = OpenAiChatModel.builder()
-                .apiKey(endpoint.apiKey())
+                .apiKey(LlmApiKeys.forClient(endpoint.apiKey()))
                 .baseUrl(baseUrl)
                 .modelName(model)
                 .maxTokens(maxTokens)
@@ -151,7 +154,7 @@ public class OpenAiCompatClientFactory {
                 .build();
 
         StreamingChatModel streamingChatModel = OpenAiStreamingChatModel.builder()
-                .apiKey(endpoint.apiKey())
+                .apiKey(LlmApiKeys.forClient(endpoint.apiKey()))
                 .baseUrl(baseUrl)
                 .modelName(model)
                 .maxTokens(maxTokens)

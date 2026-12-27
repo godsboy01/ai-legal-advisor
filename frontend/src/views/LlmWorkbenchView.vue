@@ -100,7 +100,7 @@ const handleSave = async () => {
     ElMessage.warning('请填写编码、名称、baseUrl、模型')
     return
   }
-  if (editingId.value == null && !form.apiKey.trim()) {
+  if (editingId.value == null && form.vendor !== 'CUSTOM' && !form.apiKey.trim()) {
     ElMessage.warning('请填写 API Key')
     return
   }
@@ -159,16 +159,20 @@ const handleTestForm = async () => {
     ElMessage.warning('请先填写 baseUrl 与 model')
     return
   }
-  if (!form.apiKey.trim() && editingId.value == null) {
+  if (!form.apiKey.trim() && editingId.value == null && form.vendor !== 'CUSTOM') {
     ElMessage.warning('测试需填写 API Key')
     return
   }
   testing.value = true
   try {
     const result = await testLlmProvider(
-      form.apiKey.trim()
-        ? { baseUrl: form.baseUrl.trim(), apiKey: form.apiKey.trim(), model: form.model.trim() }
-        : { providerId: editingId.value ?? undefined },
+      editingId.value != null && !form.apiKey.trim()
+        ? { providerId: editingId.value }
+        : {
+            baseUrl: form.baseUrl.trim(),
+            apiKey: form.apiKey.trim() || undefined,
+            model: form.model.trim(),
+          },
     )
     ElMessage.success(`连通成功：${result.reply || 'ok'}`)
   } finally {
@@ -185,7 +189,7 @@ onMounted(() => {
 <template>
   <AppPageShell
     title="LLM 工作台"
-    subtitle="管理员配置 DeepSeek / 通义千问等 OpenAI 兼容厂商；聊天页可切换已启用模型。"
+    subtitle="管理员配置 DeepSeek / 通义千问或本地 OpenAI 兼容端点；自定义厂商可不填 Key。聊天页可切换已启用模型。"
   >
     <el-card class="card" shadow="never">
       <template #header>
@@ -245,12 +249,12 @@ onMounted(() => {
         <el-form-item label="模型" required>
           <el-input v-model="form.model" placeholder="deepseek-chat / qwen-plus" />
         </el-form-item>
-        <el-form-item :label="editingId ? 'API Key' : 'API Key'" :required="!editingId">
+        <el-form-item label="API Key" :required="!editingId && form.vendor !== 'CUSTOM'">
           <el-input
             v-model="form.apiKey"
             type="password"
             show-password
-            :placeholder="editingId ? '留空表示不修改' : '必填'"
+            :placeholder="editingId ? '留空表示不修改' : (form.vendor === 'CUSTOM' ? '本地服务可留空，也可填自定义 Key' : '必填')"
           />
         </el-form-item>
         <el-form-item label="排序">
