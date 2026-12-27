@@ -1,8 +1,19 @@
 # AiLegalAdvisor
 
-AI 法律顾问。Spring Boot 4.1 + Vue3 + MyBatis-Plus + MySQL + LangChain4j 单体应用，提供登录鉴权、流式咨询、材料上传、法规知识库 RAG，以及多厂商 LLM 配置。
+[中文](README.md) | [English](README.en.md)
 
-Agent 入口见 [AGENTS.md](AGENTS.md)。协作流程见 [docs/agile/交接书.md](docs/agile/交接书.md)。
+AI 法律顾问。基于 Spring Boot 4.1、Vue 3、MyBatis-Plus、MySQL 与 LangChain4j 的单体应用，提供登录鉴权、流式咨询、材料上传、法规知识库 RAG，以及多厂商 LLM 配置。
+
+本项目输出仅供一般性参考，不构成正式法律意见或律师代理。
+
+## 功能
+
+- 注册 / 登录与 JWT 鉴权
+- 流式法律咨询、会话历史
+- 按需 RAG：闲聊跳过检索，法律问题在回答完成后给出参考依据并落库
+- 法规知识库上传、切片与检索；本地向量服务不可用时降级为关键词检索
+- 会话材料上传
+- LLM 工作台：DeepSeek / 通义千问 / Moonshot / OpenAI，以及本地 OpenAI 兼容端点
 
 ## 技术栈
 
@@ -36,6 +47,8 @@ Agent 入口见 [AGENTS.md](AGENTS.md)。协作流程见 [docs/agile/交接书.m
 | `application-test.yml` | 单元测试（H2 内存库） |
 
 数据源可用环境变量覆盖：`DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USERNAME` / `DB_PASSWORD`。
+
+LLM API Key 通过环境变量或管理端工作台配置，不要把真实密钥提交进仓库。
 
 ### 3. 启动
 
@@ -74,6 +87,8 @@ AiLegalAdvisor/
 └── docs/agile/                                 # 协作流程
 ```
 
+Agent 入口见 [AGENTS.md](AGENTS.md)。协作流程见 [docs/agile/交接书.md](docs/agile/交接书.md)。
+
 ## License
 
-内部项目，暂未指定开源协议。
+本项目基于 [MIT License](LICENSE) 开源。
