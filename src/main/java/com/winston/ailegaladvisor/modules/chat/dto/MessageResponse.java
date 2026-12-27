@@ -3,6 +3,7 @@ package com.winston.ailegaladvisor.modules.chat.dto;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 public class MessageResponse {
@@ -13,4 +14,5 @@ public class MessageResponse {
     private String content;
     private String status;
     private LocalDateTime createdAt;
+    private List<CitationResponse> citations;
 }

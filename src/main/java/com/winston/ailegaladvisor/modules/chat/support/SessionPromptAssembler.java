@@ -75,6 +75,28 @@ public class SessionPromptAssembler {
     }
 
     /**
+     * 路由阶段用的近几轮对话，不含检索块。当前用户消息若已落库，会出现在列表末尾。
+     */
+    public List<LlmMessage> recentDialogue(Long sessionId) {
+        int maxMessages = Math.max(1, llmProperties.getMaxHistoryMessages());
+        List<ChatMessage> newestFirst = chatMessageMapper.selectList(new LambdaQueryWrapper<ChatMessage>()
+                .eq(ChatMessage::getSessionId, sessionId)
+                .eq(ChatMessage::getStatus, "SUCCESS")
+                .orderByDesc(ChatMessage::getId)
+                .last("LIMIT " + maxMessages));
+        List<LlmMessage> dialogue = new ArrayList<>();
+        for (int i = newestFirst.size() - 1; i >= 0; i--) {
+            ChatMessage item = newestFirst.get(i);
+            if ("user".equals(item.getRole())) {
+                dialogue.add(new LlmMessage("user", nullToEmpty(item.getContent())));
+            } else if ("assistant".equals(item.getRole())) {
+                dialogue.add(new LlmMessage("assistant", nullToEmpty(item.getContent())));
+            }
+        }
+        return dialogue;
+    }
+
+    /**
      * 【学习】从最新消息往回累加，超过预算则丢掉更旧的轮次；system 检索块尽量保留。
      */
     static List<LlmMessage> trimByMaxChars(List<LlmMessage> messages, int maxContextChars) {

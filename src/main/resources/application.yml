@@ -58,6 +58,7 @@ app:
   # 【学习·Iter-5】法规 RAG；enabled=false 可关闭
   rag:
     enabled: true
+    router-enabled: ${RAG_ROUTER_ENABLED:true}
     top-k: 3
     max-chunk-chars: 800
     # 本地 BGE+Chroma：先启动 notebooks/rag_service，再设 embedding-enabled=true

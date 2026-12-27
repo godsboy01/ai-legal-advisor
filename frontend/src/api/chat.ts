@@ -7,9 +7,10 @@
  *    原因：axios 默认倾向整包响应，不适合「边到边渲染」
  *
  * SSE 事件约定（与后端 ChatService 一致）：
- *   event:delta  → 增量文本（打字机每一跳）
- *   event:done   → 结束，data 含 status=SUCCESS|CANCELLED
- *   event:error  → 失败
+ *   event:delta     → 增量文本（打字机每一跳）
+ *   event:citations → 回答完成后的参考依据（闲聊或未命中时不推）
+ *   event:done      → 结束，data 含 status=SUCCESS|CANCELLED
+ *   event:error     → 失败
  */
 import request, { getData, type ApiResult } from '@/utils/request'
 
@@ -28,7 +29,7 @@ export interface ChatMessage {
   /** SUCCESS | FAILED | CANCELLED */
   status?: string
   createdAt?: string
-  /** Iter-5：本轮法规引用（仅前端展示，历史刷新后可能为空） */
+  /** 本轮法规引用；历史接口会带回已落库的 citations */
   citations?: LawCitation[]
 }
 

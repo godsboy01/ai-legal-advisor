@@ -24,16 +24,26 @@ public class LlmGateway {
     private final LlmProperties llmProperties;
 
     public String chat(Long providerId, List<LlmMessage> messages) {
-        List<LlmMessage> withSystem = withSystemPrompt(messages);
+        return invokeChat(providerId, withSystemPrompt(messages));
+    }
+
+    /**
+     * 路由等内部调用：不前置法律顾问 system，避免模型直接作答而不输出 JSON。
+     */
+    public String chatWithoutAppSystem(Long providerId, List<LlmMessage> messages) {
+        return invokeChat(providerId, messages == null ? List.of() : messages);
+    }
+
+    private String invokeChat(Long providerId, List<LlmMessage> messages) {
         LlmEndpoint endpoint = providerRegistry.resolve(providerId);
         if (endpoint == null) {
             log.info("无可用 LLM 配置，使用 Mock");
-            return mockLlmClient.chat(withSystem);
+            return mockLlmClient.chat(messages);
         }
         log.debug("LLM chat providerId={} name={} model={} fallback={}",
                 endpoint.providerId(), endpoint.name(), endpoint.model(), endpoint.fallback());
         LlmModelBeans beans = clientFactory.getOrCreate(endpoint);
-        return clientFactory.chat(beans, withSystem);
+        return clientFactory.chat(beans, messages);
     }
 
     public void streamChat(Long providerId, List<LlmMessage> messages,

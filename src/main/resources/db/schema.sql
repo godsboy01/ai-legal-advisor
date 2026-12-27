@@ -1,12 +1,14 @@
 -- =============================================================================
 -- AiLegalAdvisor 全量建库建表（新环境直接执行本文件即可）
--- 汇总自：schema_v2～v8 演进结果；表结构为当前最新形态。
+-- 汇总自：schema_v2～v9 演进结果；表结构为当前最新形态。
 --
 -- 用法：
 --   mysql -uroot -p < src/main/resources/db/schema.sql
 --
 -- 存量库请勿盲跑 DROP；若旧 law_chunk 缺法条元数据列，执行：
 --   schema_v8_law_chunk_article.sql
+-- 若 chat_message 缺 citations_json，执行：
+--   schema_v9_chat_message_citations.sql
 -- =============================================================================
 
 CREATE DATABASE IF NOT EXISTS ai_legal_advisor
@@ -47,9 +49,10 @@ CREATE TABLE IF NOT EXISTS chat_session (
 CREATE TABLE IF NOT EXISTS chat_message (
     id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
     session_id  BIGINT       NOT NULL COMMENT '会话ID',
-    role        VARCHAR(32)  NOT NULL COMMENT 'user/assistant/system',
-    content     MEDIUMTEXT   NOT NULL COMMENT '消息内容',
-    status      VARCHAR(32)  NOT NULL DEFAULT 'SUCCESS' COMMENT 'SUCCESS/FAILED',
+    role           VARCHAR(32)  NOT NULL COMMENT 'user/assistant/system',
+    content        MEDIUMTEXT   NOT NULL COMMENT '消息内容',
+    citations_json MEDIUMTEXT            DEFAULT NULL COMMENT '助手消息本轮法规引用 JSON（id/title/source/content）',
+    status         VARCHAR(32)  NOT NULL DEFAULT 'SUCCESS' COMMENT 'SUCCESS/FAILED',
     created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (id),
     KEY idx_chat_message_session_id (session_id)

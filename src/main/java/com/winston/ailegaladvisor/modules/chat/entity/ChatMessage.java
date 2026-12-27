@@ -25,6 +25,9 @@ public class ChatMessage {
 
     private String content;
 
+    @TableField("citations_json")
+    private String citationsJson;
+
     private String status;
 
     @TableField("created_at")

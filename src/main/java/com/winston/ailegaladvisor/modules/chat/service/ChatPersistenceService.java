@@ -1,14 +1,17 @@
 package com.winston.ailegaladvisor.modules.chat.service;
 
+import com.winston.ailegaladvisor.integration.rag.LawCitation;
 import com.winston.ailegaladvisor.modules.chat.entity.ChatMessage;
 import com.winston.ailegaladvisor.modules.chat.entity.ChatSession;
 import com.winston.ailegaladvisor.modules.chat.mapper.ChatMessageMapper;
 import com.winston.ailegaladvisor.modules.chat.mapper.ChatSessionMapper;
+import com.winston.ailegaladvisor.modules.chat.support.ChatCitationCodec;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 会话消息持久化：一段问答拆成两段短事务。
@@ -63,10 +66,17 @@ public class ChatPersistenceService {
      */
     @Transactional
     public ChatMessage saveAssistantMessage(Long sessionId, String content, String status) {
+        return saveAssistantMessage(sessionId, content, status, List.of());
+    }
+
+    @Transactional
+    public ChatMessage saveAssistantMessage(Long sessionId, String content, String status,
+                                            List<LawCitation> citations) {
         ChatMessage message = new ChatMessage();
         message.setSessionId(sessionId);
         message.setRole("assistant");
         message.setContent(content == null ? "" : content);
+        message.setCitationsJson(ChatCitationCodec.toJson(citations));
         message.setStatus(status);
         message.setCreatedAt(LocalDateTime.now());
         chatMessageMapper.insert(message);

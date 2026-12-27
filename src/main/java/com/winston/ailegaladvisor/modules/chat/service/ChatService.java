@@ -1,6 +1,5 @@
 package com.winston.ailegaladvisor.modules.chat.service;
 
-import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.winston.ailegaladvisor.common.exception.BusinessException;
 import com.winston.ailegaladvisor.common.mdc.MdcUtils;
@@ -19,6 +18,8 @@ import com.winston.ailegaladvisor.modules.chat.entity.ChatMessage;
 import com.winston.ailegaladvisor.modules.chat.entity.ChatSession;
 import com.winston.ailegaladvisor.modules.chat.mapper.ChatMessageMapper;
 import com.winston.ailegaladvisor.modules.chat.mapper.ChatSessionMapper;
+import com.winston.ailegaladvisor.modules.chat.support.ChatCitationCodec;
+import com.winston.ailegaladvisor.modules.chat.support.ChatRagRouter;
 import com.winston.ailegaladvisor.modules.chat.support.SessionPromptAssembler;
 import com.winston.ailegaladvisor.modules.chat.support.StreamGenerationGuard;
 import lombok.extern.slf4j.Slf4j;
@@ -31,10 +32,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 
@@ -44,9 +42,9 @@ import java.util.concurrent.RejectedExecutionException;
  * 【学习·一轮流式问答在这里编排】
  * 1. StreamGenerationGuard.tryBegin —— 同会话互斥
  * 2. 校验用户输入长度（maxUserChars）→ 用户消息先落库
- * 3. RagFacade 检索法条 → SessionPromptAssembler 拼上下文
+ * 3. ChatRagRouter 判断是否检索 → 需要时 RagFacade 检索 → SessionPromptAssembler 拼上下文
  * 4. chatStreamExecutor 异步跑 LLM，主线程立刻返回 SseEmitter
- * 5. event:citations → 每段 token event:delta → event:done
+ * 5. 每段 token event:delta → 回答完成后 event:citations（如有）→ event:done
  */
 @Slf4j
 @Service
@@ -58,6 +56,7 @@ public class ChatService {
     private final LlmProperties llmProperties;
     private final StreamGenerationGuard streamGenerationGuard;
     private final SessionPromptAssembler sessionPromptAssembler;
+    private final ChatRagRouter chatRagRouter;
     private final RagFacade ragFacade;
     private final ChatPersistenceService chatPersistenceService;
     private final Executor chatStreamExecutor;
@@ -69,6 +68,7 @@ public class ChatService {
             LlmProperties llmProperties,
             StreamGenerationGuard streamGenerationGuard,
             SessionPromptAssembler sessionPromptAssembler,
+            ChatRagRouter chatRagRouter,
             RagFacade ragFacade,
             ChatPersistenceService chatPersistenceService,
             @Qualifier("chatStreamExecutor") Executor chatStreamExecutor) {
@@ -78,6 +78,7 @@ public class ChatService {
         this.llmProperties = llmProperties;
         this.streamGenerationGuard = streamGenerationGuard;
         this.sessionPromptAssembler = sessionPromptAssembler;
+        this.chatRagRouter = chatRagRouter;
         this.ragFacade = ragFacade;
         this.chatPersistenceService = chatPersistenceService;
         this.chatStreamExecutor = chatStreamExecutor;
@@ -135,7 +136,7 @@ public class ChatService {
         }
         try {
             chatPersistenceService.saveUserMessage(session, content);
-            List<LawCitation> citations = ragFacade.retrieve(content);
+            List<LawCitation> citations = retrieveIfNeeded(sessionId, content, request.getProviderId());
             List<LlmMessage> prompt = sessionPromptAssembler.assemble(sessionId, citations);
             log.debug("同步调用 LLM sessionId={} promptMessages={} citations={}",
                     sessionId, prompt.size(), citations.size());
@@ -143,7 +144,8 @@ public class ChatService {
             if (!StringUtils.hasText(answer)) {
                 answer = "暂时没有生成有效回复，请稍后重试。";
             }
-            return toMessageResponse(chatPersistenceService.saveAssistantMessage(sessionId, answer, "SUCCESS"));
+            return toMessageResponse(chatPersistenceService.saveAssistantMessage(
+                    sessionId, answer, "SUCCESS", citations));
         } catch (BusinessException ex) {
             throw ex;
         } catch (Exception ex) {
@@ -214,22 +216,16 @@ public class ChatService {
     }
 
     /**
-     * 【学习】异步任务：RAG 检索 → citations 事件 → LLM delta → done（可带 citations）。
+     * 【学习】异步任务：按需 RAG 检索 → LLM delta → 回答完成后 citations → done。
      */
     private void runStreamTask(Long sessionId, String userQuery, Long providerId, SseEmitter emitter) {
         StringBuilder full = new StringBuilder();
         List<LawCitation> citations = List.of();
         try {
-            citations = ragFacade.retrieve(userQuery);
+            citations = retrieveIfNeeded(sessionId, userQuery, providerId);
             List<LlmMessage> prompt = sessionPromptAssembler.assemble(sessionId, citations);
             log.debug("流式调用 LLM sessionId={} providerId={} promptMessages={} citations={} mode={}",
                     sessionId, providerId, prompt.size(), citations.size(), ragFacade.mode());
-
-            if (!citations.isEmpty()) {
-                emitter.send(SseEmitter.event()
-                        .name("citations")
-                        .data(toCitationsJson(citations), MediaType.APPLICATION_JSON));
-            }
 
             List<LawCitation> finalCitations = citations;
             llmGateway.streamChat(providerId, prompt, delta -> {
@@ -252,27 +248,34 @@ public class ChatService {
             }, () -> streamGenerationGuard.isCancelled(sessionId));
 
             if (streamGenerationGuard.isCancelled(sessionId)) {
-                finishCancelled(sessionId, emitter, full.toString());
+                finishCancelled(sessionId, emitter, full.toString(), citations);
                 return;
             }
-            ChatMessage assistant = chatPersistenceService.saveAssistantMessage(sessionId, full.toString(), "SUCCESS");
+            ChatMessage assistant = chatPersistenceService.saveAssistantMessage(
+                    sessionId, full.toString(), "SUCCESS", finalCitations);
+            if (!finalCitations.isEmpty()) {
+                emitter.send(SseEmitter.event()
+                        .name("citations")
+                        .data(ChatCitationCodec.toSseJson(finalCitations), MediaType.APPLICATION_JSON));
+            }
             emitter.send(SseEmitter.event()
                     .name("done")
                     .data("{\"messageId\":" + assistant.getId()
                             + ",\"status\":\"SUCCESS\""
-                            + ",\"citations\":" + toCitationsJson(finalCitations) + "}",
+                            + ",\"citations\":" + ChatCitationCodec.toSseJson(finalCitations) + "}",
                             MediaType.APPLICATION_JSON));
             emitter.complete();
         } catch (StreamCancelledException cancelled) {
-            finishCancelled(sessionId, emitter, full.toString());
+            finishCancelled(sessionId, emitter, full.toString(), citations);
         } catch (Exception ex) {
             if (streamGenerationGuard.isCancelled(sessionId)) {
-                finishCancelled(sessionId, emitter, full.toString());
+                finishCancelled(sessionId, emitter, full.toString(), citations);
                 return;
             }
             log.error("流式调用 LLM 失败 sessionId={}", sessionId, ex);
             String content = full.isEmpty() ? ("生成失败：" + ex.getMessage()) : full.toString();
-            ChatMessage failed = chatPersistenceService.saveAssistantMessage(sessionId, content, "FAILED");
+            ChatMessage failed = chatPersistenceService.saveAssistantMessage(
+                    sessionId, content, "FAILED", citations);
             try {
                 emitter.send(SseEmitter.event()
                         .name("error")
@@ -288,37 +291,22 @@ public class ChatService {
         }
     }
 
-    /**
-     * 下发引用摘要（含正文，供前端点击查看原文）。
-     * <p>
-     * 【学习】Spring Boot 4 默认 Jackson 3，不再自动暴露 com.fasterxml ObjectMapper Bean，
-     * 此处用 Hutool JSONUtil，与 OpLog 等模块一致。
-     */
-    private String toCitationsJson(List<LawCitation> citations) {
-        if (citations == null || citations.isEmpty()) {
-            return "[]";
+    private List<LawCitation> retrieveIfNeeded(Long sessionId, String userQuery, Long providerId) {
+        ChatRagRouter.RagDecision decision = chatRagRouter.decide(sessionId, userQuery, providerId);
+        if (!decision.needRag()) {
+            log.debug("本轮跳过 RAG sessionId={} query={}", sessionId, userQuery);
+            return List.of();
         }
-        List<Map<String, String>> rows = new ArrayList<>();
-        for (LawCitation c : citations) {
-            Map<String, String> row = new LinkedHashMap<>();
-            row.put("id", nullToEmpty(c.id()));
-            row.put("title", nullToEmpty(c.title()));
-            row.put("source", nullToEmpty(c.source()));
-            row.put("content", nullToEmpty(c.content()));
-            rows.add(row);
-        }
-        return JSONUtil.toJsonStr(rows);
+        return ragFacade.retrieve(decision.query());
     }
 
-    private static String nullToEmpty(String value) {
-        return value == null ? "" : value;
-    }
-
-    private void finishCancelled(Long sessionId, SseEmitter emitter, String partial) {
+    private void finishCancelled(Long sessionId, SseEmitter emitter, String partial,
+                                 List<LawCitation> citations) {
         ChatMessage cancelled = chatPersistenceService.saveAssistantMessage(
                 sessionId,
                 partial == null ? "" : partial,
-                "CANCELLED");
+                "CANCELLED",
+                citations);
         try {
             emitter.send(SseEmitter.event()
                     .name("done")
@@ -383,6 +371,7 @@ public class ChatService {
         response.setContent(message.getContent());
         response.setStatus(message.getStatus());
         response.setCreatedAt(message.getCreatedAt());
+        response.setCitations(ChatCitationCodec.fromJson(message.getCitationsJson()));
         return response;
     }
 

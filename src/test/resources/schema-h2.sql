@@ -23,9 +23,10 @@ CREATE TABLE IF NOT EXISTS chat_session (
 CREATE TABLE IF NOT EXISTS chat_message (
     id          BIGINT       NOT NULL AUTO_INCREMENT,
     session_id  BIGINT       NOT NULL,
-    role        VARCHAR(32)  NOT NULL,
-    content     CLOB         NOT NULL,
-    status      VARCHAR(32)  NOT NULL DEFAULT 'SUCCESS',
+    role           VARCHAR(32)  NOT NULL,
+    content        CLOB         NOT NULL,
+    citations_json CLOB,
+    status         VARCHAR(32)  NOT NULL DEFAULT 'SUCCESS',
     created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id)
 );

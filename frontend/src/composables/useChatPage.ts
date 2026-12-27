@@ -414,8 +414,6 @@ const handleSend = async () => {
     }
   } finally {
     const finalContent = streamingContent.value
-    const preservedCitations =
-      messages.value.find((item) => item.id === assistantId)?.citations ?? []
     streamingAssistantId.value = null
     streamingContent.value = ''
     streamAbortController.value = null
@@ -423,16 +421,6 @@ const handleSend = async () => {
     try {
       const latest = await fetchMessages(sessionId)
       if (latest.length) {
-        // Iter-5：引用未落库，刷新历史后把本轮 citations 贴回最后一条助手消息
-        if (preservedCitations.length) {
-          for (let i = latest.length - 1; i >= 0; i--) {
-            const item = latest[i]
-            if (item?.role === 'assistant') {
-              item.citations = preservedCitations
-              break
-            }
-          }
-        }
         messages.value = latest
       } else if (finalContent) {
         const index = messages.value.findIndex((item) => item.id === assistantId)

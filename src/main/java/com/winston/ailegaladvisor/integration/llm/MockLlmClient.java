@@ -47,6 +47,9 @@ public class MockLlmClient implements LlmClient {
                 break;
             }
         }
+        if (isRouterRequest(messages)) {
+            return mockRoute(lastUser);
+        }
         return """
                 ## 初步分析（Mock）
 
@@ -65,5 +68,41 @@ public class MockLlmClient implements LlmClient {
 
                 > 声明：以上内容仅供一般性参考，不构成正式法律意见。
                 """.formatted(lastUser == null ? "" : lastUser.trim());
+    }
+
+    private static boolean isRouterRequest(List<LlmMessage> messages) {
+        if (messages == null) {
+            return false;
+        }
+        for (LlmMessage message : messages) {
+            String content = message.getContent();
+            if (content != null && content.contains("RAG_ROUTER")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String mockRoute(String lastUser) {
+        String query = lastUser == null ? "" : lastUser.trim();
+        if (isChitchat(query)) {
+            return "{\"needRag\":false,\"query\":\"\"}";
+        }
+        String escaped = query.replace("\\", "\\\\").replace("\"", "\\\"");
+        return "{\"needRag\":true,\"query\":\"" + escaped + "\"}";
+    }
+
+    private static boolean isChitchat(String query) {
+        if (query.isEmpty()) {
+            return true;
+        }
+        String normalized = query.toLowerCase();
+        return "你好".equals(query)
+                || "您好".equals(query)
+                || "在吗".equals(query)
+                || "谢谢".equals(query)
+                || "hello".equals(normalized)
+                || "hi".equals(normalized)
+                || query.startsWith("你好");
     }
 }

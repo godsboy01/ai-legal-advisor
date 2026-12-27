@@ -15,6 +15,11 @@ public class RagProperties {
     /** 总开关 */
     private boolean enabled = true;
 
+    /**
+     * 两段式路由：先判断是否需要检索。关闭时回退为每轮都用原文检索。
+     */
+    private boolean routerEnabled = true;
+
     /** 返回条数 */
     private int topK = 3;
 
