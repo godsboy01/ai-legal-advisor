@@ -49,6 +49,7 @@ const router = useRouter()
 const userStore = useUserStore()
 
 const SIDEBAR_COLLAPSED_KEY = 'chat-sidebar-collapsed'
+const LAST_PROVIDER_KEY_PREFIX = 'chat-last-provider-id'
 
 const sessions = ref<ChatSession[]>([])
 const messages = ref<ChatMessage[]>([])
@@ -60,6 +61,8 @@ const sending = ref(false)
 const llmOptions = ref<LlmProviderOption[]>([])
 /** 0 = yml/服务端默认；>0 = llm_provider.id */
 const selectedProviderId = ref<number>(0)
+/** 选项加载完成前不写本地，避免初始 0 覆盖上次选用的模型 */
+let llmOptionsReady = false
 /** 当前会话挂载的材料（Iter-4） */
 const sessionFiles = ref<UserFile[]>([])
 /** 防止快速切换会话时，旧的 list 请求回写覆盖当前会话材料 */
@@ -86,6 +89,41 @@ const activeCitation = ref<LawCitation | null>(null)
 const openCitation = (citation: LawCitation) => {
   activeCitation.value = citation
   citationDrawerVisible.value = true
+}
+
+const optionProviderId = (item: LlmProviderOption) => (item.id && item.id > 0 ? item.id : 0)
+
+const lastProviderStorageKey = () => {
+  const userId = userStore.profile?.id
+  return userId != null ? `${LAST_PROVIDER_KEY_PREFIX}:${userId}` : LAST_PROVIDER_KEY_PREFIX
+}
+
+const readLastProviderId = (): number | null => {
+  try {
+    const raw = localStorage.getItem(lastProviderStorageKey())
+    if (raw == null || raw === '') return null
+    const parsed = Number(raw)
+    return Number.isFinite(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+const persistLastProviderId = (id: number) => {
+  try {
+    localStorage.setItem(lastProviderStorageKey(), String(id))
+  } catch {
+    // 隐私模式等写失败时不影响对话
+  }
+}
+
+const resolvePreferredProviderId = (options: LlmProviderOption[]): number => {
+  const last = readLastProviderId()
+  if (last != null && options.some((item) => optionProviderId(item) === last)) {
+    return last
+  }
+  const def = options.find((item) => item.isDefault) || options[0]
+  return def ? optionProviderId(def) : 0
 }
 
 const showEmptyState = computed(() => messages.value.length === 0 && !sending.value)
@@ -303,6 +341,7 @@ const handleSend = async () => {
   const content = input.value.trim()
   if (!content || sending.value) return
 
+  persistLastProviderId(selectedProviderId.value)
   sending.value = true
   let sessionId: number
   try {
@@ -466,13 +505,19 @@ watch(sending, (now, was) => {
   }
 })
 
+watch(selectedProviderId, (id) => {
+  if (!llmOptionsReady) return
+  persistLastProviderId(id)
+})
+
 onMounted(async () => {
   await userStore.loadProfile().catch(() => undefined)
   await loadSessions()
   try {
     llmOptions.value = await fetchLlmOptions()
-    const def = llmOptions.value.find((item) => item.isDefault) || llmOptions.value[0]
-    selectedProviderId.value = def?.id && def.id > 0 ? def.id : 0
+    selectedProviderId.value = resolvePreferredProviderId(llmOptions.value)
+    llmOptionsReady = true
+    persistLastProviderId(selectedProviderId.value)
   } catch {
     llmOptions.value = []
   }
