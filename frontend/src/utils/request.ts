@@ -41,11 +41,18 @@ request.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config
 })
 
+function isAuthAttempt(url?: string): boolean {
+  if (!url) {
+    return false
+  }
+  return url.includes('/api/v1/auth/login') || url.includes('/api/v1/auth/register')
+}
+
 request.interceptors.response.use(
   (response: AxiosResponse<ApiResult>) => {
     const payload = response.data
     if (payload && typeof payload.code === 'number' && payload.code !== 0) {
-      if (payload.code === 401) {
+      if (payload.code === 401 && !isAuthAttempt(response.config.url)) {
         void handleUnauthorized()
       } else {
         ElMessage.error(payload.message || '请求失败')
@@ -58,7 +65,7 @@ request.interceptors.response.use(
     const status = error.response?.status
     const message =
       error.response?.data?.message || error.message || '网络异常，请稍后重试'
-    if (status === 401) {
+    if (status === 401 && !isAuthAttempt(error.config?.url)) {
       void handleUnauthorized()
     } else if (status === 429) {
       ElMessage.warning(message || '请求过于频繁，请稍后再试')

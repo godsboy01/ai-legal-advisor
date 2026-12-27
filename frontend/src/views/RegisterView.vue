@@ -31,6 +31,8 @@ const handleRegister = async () => {
     })
     ElMessage.success('注册成功，请登录')
     await router.push('/login')
+  } catch {
+    // 失败提示由 request 拦截器给出
   } finally {
     loading.value = false
   }

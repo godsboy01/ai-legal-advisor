@@ -27,6 +27,8 @@ const handleLogin = async () => {
     ElMessage.success('登录成功')
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
     await router.replace(redirect)
+  } catch {
+    // 失败提示由 request 拦截器给出，避免登录页抛出未处理的 401
   } finally {
     loading.value = false
   }
