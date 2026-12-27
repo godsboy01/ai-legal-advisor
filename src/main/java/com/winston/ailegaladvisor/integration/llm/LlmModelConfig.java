@@ -31,6 +31,7 @@ public class LlmModelConfig {
         Integer maxTokens = llmProperties.getMaxTokens();
 
         ChatModel chatModel = OpenAiChatModel.builder()
+                .httpClientBuilder(OpenAiCompatClientFactory.http11ClientBuilder())
                 .apiKey(llmProperties.getApiKey())
                 .baseUrl(baseUrl)
                 .modelName(llmProperties.getModel())
@@ -39,6 +40,7 @@ public class LlmModelConfig {
                 .build();
 
         StreamingChatModel streamingChatModel = OpenAiStreamingChatModel.builder()
+                .httpClientBuilder(OpenAiCompatClientFactory.http11ClientBuilder())
                 .apiKey(llmProperties.getApiKey())
                 .baseUrl(baseUrl)
                 .modelName(llmProperties.getModel())

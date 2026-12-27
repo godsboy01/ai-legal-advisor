@@ -4,6 +4,7 @@ import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.http.client.jdk.JdkHttpClientBuilder;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.chat.response.ChatResponse;
@@ -14,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -145,21 +147,30 @@ public class OpenAiCompatClientFactory {
         Integer maxTokens = llmProperties.getMaxTokens();
         String model = StringUtils.hasText(endpoint.model()) ? endpoint.model() : llmProperties.getModel();
 
-        ChatModel chatModel = OpenAiChatModel.builder()
-                .apiKey(LlmApiKeys.forClient(endpoint.apiKey()))
+        String apiKey = LlmApiKeys.forClient(endpoint.apiKey());
+        boolean disableThinking = "CUSTOM".equalsIgnoreCase(endpoint.vendor());
+        var chatBuilder = OpenAiChatModel.builder()
+                .httpClientBuilder(http11ClientBuilder())
+                .apiKey(apiKey)
                 .baseUrl(baseUrl)
                 .modelName(model)
                 .maxTokens(maxTokens)
-                .timeout(Duration.ofMinutes(5))
-                .build();
-
-        StreamingChatModel streamingChatModel = OpenAiStreamingChatModel.builder()
-                .apiKey(LlmApiKeys.forClient(endpoint.apiKey()))
+                .timeout(Duration.ofMinutes(5));
+        var streamBuilder = OpenAiStreamingChatModel.builder()
+                .httpClientBuilder(http11ClientBuilder())
+                .apiKey(apiKey)
                 .baseUrl(baseUrl)
                 .modelName(model)
                 .maxTokens(maxTokens)
-                .timeout(Duration.ofMinutes(5))
-                .build();
+                .timeout(Duration.ofMinutes(5));
+        if (disableThinking) {
+            Map<String, Object> noThink = Map.of(
+                    "chat_template_kwargs", Map.of("enable_thinking", false));
+            chatBuilder.customParameters(noThink);
+            streamBuilder.customParameters(noThink);
+        }
+        ChatModel chatModel = chatBuilder.build();
+        StreamingChatModel streamingChatModel = streamBuilder.build();
 
         log.info("【学习】LLM 客户端已缓存 name={} model={} baseUrl={}",
                 endpoint.name(), model, baseUrl);
@@ -167,16 +178,35 @@ public class OpenAiCompatClientFactory {
     }
 
     private static List<ChatMessage> toChatMessages(List<LlmMessage> messages) {
-        List<ChatMessage> result = new ArrayList<>();
+        List<String> systemParts = new ArrayList<>();
+        List<ChatMessage> rest = new ArrayList<>();
         for (LlmMessage message : messages) {
             String role = message.getRole() == null ? "" : message.getRole().toLowerCase();
             String content = message.getContent() == null ? "" : message.getContent();
             switch (role) {
-                case "system" -> result.add(SystemMessage.from(content));
-                case "assistant" -> result.add(AiMessage.from(content));
-                default -> result.add(UserMessage.from(content));
+                case "system" -> {
+                    if (!content.isBlank()) {
+                        systemParts.add(content);
+                    }
+                }
+                case "assistant" -> rest.add(AiMessage.from(content));
+                default -> rest.add(UserMessage.from(content));
             }
         }
+        List<ChatMessage> result = new ArrayList<>();
+        if (!systemParts.isEmpty()) {
+            // Qwen / vLLM 只接受一条位于开头的 system。
+            result.add(SystemMessage.from(String.join("\n\n", systemParts)));
+        }
+        result.addAll(rest);
         return result;
+    }
+
+    /**
+     * JDK 默认会发 h2c Upgrade；部分本地 OpenAI 兼容服务会因此丢掉 JSON body。
+     */
+    static JdkHttpClientBuilder http11ClientBuilder() {
+        return new JdkHttpClientBuilder()
+                .httpClientBuilder(HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1));
     }
 }
