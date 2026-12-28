@@ -54,6 +54,7 @@ public class RagFacade {
             return List.of();
         }
         int topK = Math.max(1, ragProperties.getTopK());
+        // 【学习】先多召回再重排截断，给区分词重排留余地，避免过早丢掉含「押金」的切片
         int candidateK = Math.max(topK * 4, 8);
         List<LawCitation> knowledge = knowledgeRagStore.retrieve(query, candidateK);
         // 前端「查看原文」用完整切片；进 Prompt 时在 buildContextBlock 再截断

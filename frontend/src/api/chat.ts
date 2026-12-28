@@ -260,6 +260,7 @@ export async function streamMessage(
   if (buffer.trim()) {
     consumeBlock(buffer)
   }
+  // 【学习】连接提前结束但没收到 done 时仍走 onDone，避免界面一直停在生成中
   if (!finished) {
     handlers.onDone?.(doneStatus, lastCitations)
   }

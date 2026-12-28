@@ -1,5 +1,5 @@
 /**
- * LLM 工作台 API。
+ * LLM 工作台 API：厂商预设、可选模型、配置 CRUD、连通性测试，以及当前用户的默认模型偏好。
  */
 import request, { getData, type ApiResult } from '@/utils/request'
 
@@ -56,6 +56,7 @@ export function fetchLlmOptions() {
   return getData(request.get<ApiResult<LlmProviderOption[]>>('/api/v1/llm/providers/options'))
 }
 
+/** 【学习】服务端偏好优先于 localStorage；换浏览器也能回到上次选用的模型 */
 export function fetchLlmPreference() {
   return getData(request.get<ApiResult<{ providerId: number | null }>>('/api/v1/llm/preference'))
 }

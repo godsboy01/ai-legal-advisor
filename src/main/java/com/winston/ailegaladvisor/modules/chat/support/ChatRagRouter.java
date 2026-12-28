@@ -14,7 +14,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 两段式 RAG 路由：先让模型判断本轮是否需要检索，并给出检索句。
+ * 两段式 RAG 路由：本地意图门先判闲聊/法律问句，不确定时再让模型给出是否检索和检索句。
+ * 本类不执行检索，也不生成法律回答。
  */
 @Slf4j
 @Component
@@ -45,6 +46,7 @@ public class ChatRagRouter {
         if (!ragProperties.isRouterEnabled()) {
             return new RagDecision(true, original);
         }
+        // 【学习】先走本地意图门：明确闲聊/法律问句不再打一轮路由模型
         RagIntentGate.Verdict gate = RagIntentGate.classify(original);
         if (gate == RagIntentGate.Verdict.SKIP) {
             return new RagDecision(false, "");
@@ -57,6 +59,7 @@ public class ChatRagRouter {
             String raw = llmGateway.chatWithoutAppSystem(providerId, prompt);
             return parse(raw, original);
         } catch (Exception ex) {
+            // 【学习】路由失败时保守回退为检索，宁可多查一次，也不要把法律问题当成闲聊
             log.warn("RAG 路由失败，回退为原文检索 sessionId={}: {}", sessionId, ex.getMessage());
             return new RagDecision(true, original);
         }

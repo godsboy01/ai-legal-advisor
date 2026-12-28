@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 参考依据原文抽屉：只展示标题、来源和切片正文，不负责检索。 */
 import type { LawCitation } from '@/api/chat'
 
 defineProps<{
@@ -42,6 +43,7 @@ const emit = defineEmits<{
 
 .cite-drawer-body {
   margin: 0;
+  /* 【学习】法条原文保留换行；pre-wrap 既不丢格式，长行也能折行 */
   white-space: pre-wrap;
   word-break: break-word;
   font-family: ui-sans-serif, system-ui, sans-serif;

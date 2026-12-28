@@ -11,7 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
 /**
- * JWT 签发与解析。
+ * JWT 签发与解析：写入用户 id / 用户名 / 角色，校验签名和过期时间。
+ * 不负责过滤器装配，也不读写数据库。
  */
 @Service
 @RequiredArgsConstructor
@@ -33,6 +34,7 @@ public class JwtService {
     }
 
     public Claims parseClaims(String token) {
+        // 【学习】必须 verifyWith 同一把密钥；只解码不验签等于没鉴权
         return Jwts.parser()
                 .verifyWith(secretKey())
                 .build()

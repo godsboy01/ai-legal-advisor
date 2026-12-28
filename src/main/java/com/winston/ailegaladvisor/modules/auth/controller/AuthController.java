@@ -22,7 +22,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 认证接口。
+ * 认证接口：注册、登录、查询当前用户。
+ * 注册和登录按 IP 限流；业务落在 AuthService，本类只接参、限流并返回 Result。
  */
 @Tag(name = "认证")
 @RestController
@@ -46,6 +47,7 @@ public class AuthController {
     @Operation(summary = "登录")
     @PostMapping("/login")
     public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+        // 【学习】登录与注册共用 IP 限流；撞库通常打登录口，不能只拦注册
         rateLimitService.checkAuthAllowed();
         return Result.ok(authService.login(request));
     }

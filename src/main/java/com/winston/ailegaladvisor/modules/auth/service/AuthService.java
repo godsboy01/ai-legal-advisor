@@ -24,7 +24,8 @@ import org.springframework.util.StringUtils;
 import java.time.LocalDateTime;
 
 /**
- * 注册 / 登录业务。
+ * 注册 / 登录业务：校验用户名、BCrypt 存密、签发 JWT。
+ * 兼容早期明文密码：首次正确登录后升级为 BCrypt。不处理 HTTP 映射。
  */
 @Service
 @RequiredArgsConstructor
@@ -66,6 +67,7 @@ public class AuthService {
             String token = jwtService.generateToken(principal.getId(), principal.getUsername(), principal.getRole());
             return new LoginResponse(token, "Bearer", toResponse(principal));
         } catch (BadCredentialsException ex) {
+            // 【学习】失败统一说「用户名或密码错误」，避免暴露账号是否存在
             throw new BusinessException(ResultCode.UNAUTHORIZED.getCode(), "用户名或密码错误");
         } catch (DisabledException ex) {
             throw new BusinessException(ResultCode.FORBIDDEN.getCode(), "账号已被禁用");

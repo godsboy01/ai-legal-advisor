@@ -19,7 +19,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 当前用户的默认模型偏好。
+ * 当前用户的默认模型偏好：查询和保存上次选用的 providerId。
+ * 只读写本人记录，不负责厂商配置本身。
  */
 @Tag(name = "LLM 偏好")
 @SecurityRequirement(name = "bearerAuth")

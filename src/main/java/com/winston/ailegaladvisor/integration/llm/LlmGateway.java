@@ -11,7 +11,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
- * 对话 LLM 入口：按 providerId 解析端点并调用（无配置则 Mock）。
+ * 对话 LLM 入口：按 providerId 解析端点并调用，无配置则 Mock。
+ * 普通咨询会注入法律顾问 system；路由调用走 chatWithoutAppSystem，避免模型直接作答。
  */
 @Slf4j
 @Component
@@ -36,6 +37,7 @@ public class LlmGateway {
 
     private String invokeChat(Long providerId, List<LlmMessage> messages) {
         LlmEndpoint endpoint = providerRegistry.resolve(providerId);
+        // 【学习】没有任何可用厂商时回落 Mock，保证无 Key 也能把咨询主链路跑通
         if (endpoint == null) {
             log.info("无可用 LLM 配置，使用 Mock");
             return mockLlmClient.chat(messages);

@@ -51,6 +51,7 @@ public class SessionPromptAssembler {
                 .id(sessionId)
                 .maxMessages(maxMessages)
                 .build();
+        // 【学习】库里按 id 倒序取出最近 N 条，这里必须倒着填回正序，否则对话顺序会反
         for (int i = newestFirst.size() - 1; i >= 0; i--) {
             ChatMessage item = newestFirst.get(i);
             if ("user".equals(item.getRole())) {

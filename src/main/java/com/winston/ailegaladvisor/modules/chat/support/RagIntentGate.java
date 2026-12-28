@@ -43,6 +43,7 @@ final class RagIntentGate {
         if (!StringUtils.hasText(normalized)) {
             return Verdict.SKIP;
         }
+        // 【学习】法律线索词优先于闲聊名单：句子里带「合同」时，即使夹着问候也要检索
         if (containsLegalCue(query) || containsLegalCue(normalized)) {
             return Verdict.RETRIEVE;
         }

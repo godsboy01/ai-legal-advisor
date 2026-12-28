@@ -29,6 +29,7 @@ public class LlmPreferenceService {
         if (row == null) {
             return response;
         }
+        // 【学习】用户上次选的模型若已被禁用，当作未设置，避免前端选中一个不可用 id
         if (llmProviderCatalog.findEnabledById(row.getProviderId()).isEmpty()) {
             return response;
         }

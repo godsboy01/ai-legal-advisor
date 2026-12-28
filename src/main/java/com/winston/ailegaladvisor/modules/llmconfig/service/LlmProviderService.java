@@ -183,6 +183,7 @@ public class LlmProviderService {
         row.setEnabled(request.getEnabled() == null || request.getEnabled());
         row.setIsDefault(Boolean.TRUE.equals(request.getIsDefault()));
         row.setSortOrder(request.getSortOrder() == null ? 0 : request.getSortOrder());
+        // 【学习】更新时 apiKey 留空表示不改密钥；新建 CUSTOM 可写入本地占位 Key
         if (creating || StringUtils.hasText(request.getApiKey())) {
             String plain = StringUtils.hasText(request.getApiKey())
                     ? request.getApiKey().trim()

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 登录页：提交账号密码，成功后按 redirect 回到原页面。注册不在本页处理。 */
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -25,6 +26,7 @@ const handleLogin = async () => {
       password: form.password,
     })
     ElMessage.success('登录成功')
+    // 【学习】redirect 可能是数组；只接受字符串，避免把非法 query 直接塞进路由
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
     await router.replace(redirect)
   } catch {

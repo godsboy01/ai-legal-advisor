@@ -72,6 +72,7 @@ public class FileController {
     @OpLog(module = "材料文件", action = "下载", recordParams = false)
     @Operation(summary = "下载材料内容")
     @GetMapping("/{id}/content")
+    // 【学习】下载走 ResponseEntity 流，不能包 Result；否则 Content-Disposition 和二进制体会被 JSON 包装破坏
     public ResponseEntity<Resource> download(@PathVariable("id") Long id) {
         LoginUserDetails user = SecurityUtils.requireLoginUser();
         return fileService.download(user.getId(), id);
