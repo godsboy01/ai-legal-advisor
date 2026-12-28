@@ -178,6 +178,7 @@ const loadSessions = async () => {
 }
 
 const loadMessages = async (sessionId: number) => {
+  // 【学习】快速切会话时丢弃过期响应，避免旧消息盖住当前会话
   const token = ++messagesLoadToken
   loadingMessages.value = true
   try {

@@ -15,6 +15,7 @@ import java.util.Map;
 
 /**
  * 助手消息引用的 JSON 编解码。落库与 SSE 共用同一字段集合。
+ * 落库空列表写 null，SSE 空列表写 []；解析失败回空列表，不打断对话。
  */
 @Slf4j
 public final class ChatCitationCodec {
@@ -23,6 +24,7 @@ public final class ChatCitationCodec {
     }
 
     public static String toJson(List<LawCitation> citations) {
+        // 【学习】落库空引用写 null，和「尚未生成引用」的旧消息字段一致
         if (citations == null || citations.isEmpty()) {
             return null;
         }
@@ -30,6 +32,7 @@ public final class ChatCitationCodec {
     }
 
     public static String toSseJson(List<LawCitation> citations) {
+        // 【学习】SSE 空引用必须给 []，前端按数组解析；这里不能跟落库一样回 null
         if (citations == null || citations.isEmpty()) {
             return "[]";
         }

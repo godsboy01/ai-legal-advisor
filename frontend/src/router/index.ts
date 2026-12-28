@@ -1,3 +1,7 @@
+/**
+ * 前端路由：咨询、文献库、工作台、人员管理、登录注册。
+ * 守卫先放行公开页，再拦未登录，最后拦非管理员。
+ */
 import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import ChatView from '@/views/ChatView.vue'
@@ -51,6 +55,7 @@ const router = createRouter({
 
 router.beforeEach((to) => {
   const userStore = useUserStore()
+  // 【学习】先放行公开页；未登录再拦 requiresAuth；管理员页放最后，避免顺序反了误放行
   if (to.meta.public) {
     if (userStore.isLoggedIn && (to.name === 'login' || to.name === 'register')) {
       return { path: '/' }

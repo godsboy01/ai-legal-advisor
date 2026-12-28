@@ -64,6 +64,7 @@ public class ChatController {
     @PostMapping
     public Result<SessionResponse> createSession(@Valid @RequestBody(required = false) SessionCreateRequest request) {
         LoginUserDetails user = SecurityUtils.requireLoginUser();
+        // 【学习】允许空 body 建会话；request 为 null 时补空对象，避免后面取字段 NPE
         SessionCreateRequest body = request == null ? new SessionCreateRequest() : request;
         return Result.ok(chatService.createSession(user.getId(), body));
     }

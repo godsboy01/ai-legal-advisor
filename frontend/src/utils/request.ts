@@ -1,3 +1,7 @@
+/**
+ * 统一 Axios 实例：注入 Bearer Token，处理业务码 / 401 / 429。
+ * 登录注册的 401 不清会话；其它 401 会登出并跳转登录页。流式咨询不走这里，见 api/chat.ts。
+ */
 import axios, {
   type AxiosInstance,
   type AxiosResponse,
@@ -52,6 +56,7 @@ request.interceptors.response.use(
   (response: AxiosResponse<ApiResult>) => {
     const payload = response.data
     if (payload && typeof payload.code === 'number' && payload.code !== 0) {
+      // 【学习】登录/注册失败的 401 不要清会话；否则输错密码也会被踢去登录页
       if (payload.code === 401 && !isAuthAttempt(response.config.url)) {
         void handleUnauthorized()
       } else {
@@ -77,6 +82,7 @@ request.interceptors.response.use(
 )
 
 async function handleUnauthorized() {
+  // 【学习】动态 import，避免 request.ts 与 user store 循环依赖
   const { useUserStore } = await import('@/stores/user')
   const userStore = useUserStore()
   if (userStore.token) {

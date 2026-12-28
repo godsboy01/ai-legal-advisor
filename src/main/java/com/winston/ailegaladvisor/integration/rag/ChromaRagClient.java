@@ -25,6 +25,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ChromaRagClient {
 
+    /** 【学习】存量全量 upsert 可能到分钟级，超时放到 5 分钟；单次检索失败由上层降级关键词 */
     private static final int TIMEOUT_MS = 300_000;
 
     private final RagProperties ragProperties;

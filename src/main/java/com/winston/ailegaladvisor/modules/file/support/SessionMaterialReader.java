@@ -19,12 +19,14 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 读取会话挂载材料并拼成 Prompt 上下文。不依赖 ChatService，避免与 FileService 成环。
+ * 每轮最多 5 份；图片不做 OCR，只给占位说明。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class SessionMaterialReader {
 
+    /** 【学习】单轮最多注入 5 份材料，避免 Prompt 被附件正文占满 */
     private static final int MAX_FILES = 5;
 
     private final UserFileMapper userFileMapper;
@@ -45,6 +47,7 @@ public class SessionMaterialReader {
         if (files == null || files.isEmpty()) {
             return "";
         }
+        // 【学习】材料预算约占上下文 1/4，给法规引用和历史对话留位置
         int budget = Math.max(800, llmProperties.getMaxContextChars() / 4);
         StringBuilder sb = new StringBuilder();
         sb.append("以下是本会话用户上传的材料。回答时应优先依据这些材料中的事实；");
@@ -75,6 +78,7 @@ public class SessionMaterialReader {
         String name = nullToEmpty(file.getOriginalName());
         String ext = extensionOf(name);
         if (isImage(ext, file.getContentType())) {
+            // 【学习】当前没有 OCR；图片只给占位说明，禁止模型编造图中文字
             String note = "（图片材料，当前未做文字识别，请结合用户陈述理解，不要臆造图中文字。）";
             cache(file.getId(), note);
             return note;

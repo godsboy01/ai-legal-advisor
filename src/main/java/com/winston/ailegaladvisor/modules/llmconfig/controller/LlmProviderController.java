@@ -27,7 +27,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * LLM 工作台：全局厂商配置。
+ * LLM 工作台接口：预设、聊天可选模型，以及管理员对厂商配置的增删改、设默认和连通性测试。
+ * 写操作和完整配置列表需要 ADMIN；本类不直接调模型。
  */
 @Tag(name = "LLM 工作台")
 @SecurityRequirement(name = "bearerAuth")
@@ -58,6 +59,7 @@ public class LlmProviderController {
     @Operation(summary = "全部配置（ADMIN）")
     @GetMapping
     public Result<List<LlmProviderResponse>> list() {
+        // 【学习】配置列表含 Base URL 和掩码 Key，只给管理员；聊天页走 /options
         SecurityUtils.requireAdmin();
         return Result.ok(llmProviderService.listAll());
     }

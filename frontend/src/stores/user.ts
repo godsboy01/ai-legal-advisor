@@ -1,3 +1,7 @@
+/**
+ * 当前登录用户：token、资料、是否管理员。登录态持久化到 localStorage。
+ * 不负责路由跳转；401 后的跳转在 request.ts。
+ */
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import {

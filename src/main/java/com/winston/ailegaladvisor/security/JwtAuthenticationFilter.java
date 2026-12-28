@@ -21,6 +21,7 @@ import java.io.IOException;
 
 /**
  * 从 Authorization Bearer 中解析 JWT 并写入安全上下文。
+ * Token 无效时清空上下文后继续过滤链，不在这里直接写 401 响应。
  * <p>
  * 【学习·波次 C】认证成功后写入 MDC userId，便于日志按用户检索。
  */
@@ -53,6 +54,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     }
                 }
             } catch (JwtException | IllegalArgumentException | org.springframework.security.core.userdetails.UsernameNotFoundException ignored) {
+                // 【学习】Token 无效时清空上下文后继续过滤链，由后续 authenticated 规则给出 401
                 SecurityContextHolder.clearContext();
                 MDC.remove(MdcKeys.USER_ID);
             }

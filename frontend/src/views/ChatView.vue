@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 咨询页布局：侧栏、消息气泡、模型选择、材料上传和引用抽屉。状态和请求在 useChatPage。 */
 import ChatSidebar from '@/components/chat/ChatSidebar.vue'
 import CitationDrawer from '@/components/chat/CitationDrawer.vue'
 import { useChatPage } from '@/composables/useChatPage'
@@ -101,6 +102,7 @@ const {
           >
             <div class="role">{{ msg.role === 'user' ? '我' : '顾问' }}</div>
             <template v-if="msg.role === 'assistant'">
+              <!-- 【学习】回答走 Markdown；markdown-it 关闭了 html，降低模型输出脚本的 XSS 面 -->
               <div class="content md" v-html="renderMarkdown(assistantDisplayContent(msg))" />
               <span
                 v-if="msg.id === streamingAssistantId"
@@ -146,6 +148,7 @@ const {
             :disabled="sending"
             @keydown.enter.exact.prevent="handleSend"
           />
+          <!-- 【学习】Enter 发送、Shift+Enter 换行；.exact 避免组合键误发 -->
           <div class="composer-bar">
             <div class="composer-left">
               <el-select
@@ -154,6 +157,7 @@ const {
                 class="model-select"
                 :disabled="sending"
               >
+                <!-- 【学习】yml 回落项的 id 为 null，这里映射成 0，和「走服务端默认」对齐 -->
                 <el-option
                   v-for="item in llmOptions"
                   :key="item.id == null ? 'fallback' : item.id"

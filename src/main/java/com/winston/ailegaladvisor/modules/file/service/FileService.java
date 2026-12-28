@@ -86,6 +86,7 @@ public class FileService {
         try {
             userFileMapper.insert(entity);
         } catch (RuntimeException ex) {
+            // 【学习】物理文件已写入但落库失败时要删掉孤儿对象，避免磁盘残留
             try {
                 fileStorage.delete(stored.storageKey());
             } catch (Exception cleanupEx) {
@@ -124,6 +125,7 @@ public class FileService {
         } catch (IllegalStateException | IllegalArgumentException ex) {
             throw new BusinessException(ResultCode.NOT_FOUND.getCode(), "文件内容不存在");
         }
+        // 【学习】URLEncoder 会把空格编成 +，RFC 5987 的 filename* 需要 %20
         String encoded = URLEncoder.encode(entity.getOriginalName(), StandardCharsets.UTF_8)
                 .replace("+", "%20");
         MediaType mediaType;
@@ -193,6 +195,7 @@ public class FileService {
 
     private UserFile requireOwnedActiveFile(Long userId, Long fileId) {
         UserFile entity = userFileMapper.selectById(fileId);
+        // 【学习】非本人文件也回 404，不暴露「文件存在但不属于你」
         if (entity == null
                 || !userId.equals(entity.getUserId())
                 || !"ACTIVE".equals(entity.getStatus())) {

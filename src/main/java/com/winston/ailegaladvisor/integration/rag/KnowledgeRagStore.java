@@ -262,6 +262,7 @@ public class KnowledgeRagStore implements LawRetriever {
 
         Map<Long, Double> merged = new HashMap<>();
         for (Long id : unionKeys(lexicalScores, vectorScores)) {
+            // 【学习】向量分和词面分量纲不同，先各自除以本轮最大值再加权
             double lexNorm = lexMax > 0 ? lexicalScores.getOrDefault(id, 0D) / lexMax : 0D;
             double vecNorm = vecMax > 0 ? vectorScores.getOrDefault(id, 0D) / vecMax : 0D;
             double finalScore = alpha * vecNorm + beta * lexNorm;

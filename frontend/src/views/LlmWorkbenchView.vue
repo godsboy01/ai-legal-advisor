@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 管理员 LLM 工作台：维护厂商配置、设默认、测连通。编辑时 Key 留空表示不改。 */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AppPageShell from '@/components/AppPageShell.vue'
@@ -52,6 +53,7 @@ const load = async () => {
 const applyVendorPreset = (vendor: string) => {
   const preset = presets.value.find((p) => p.code === vendor)
   if (!preset) return
+  // 【学习】编辑已有配置时，已填的 baseUrl/model 不要被厂商预设覆盖
   if (!form.baseUrl || editingId.value == null) {
     form.baseUrl = preset.defaultBaseUrl || form.baseUrl
   }
@@ -87,6 +89,7 @@ const openEdit = (row: LlmProvider) => {
   form.name = row.name
   form.vendor = row.vendor
   form.baseUrl = row.baseUrl
+  // 【学习】编辑时不回填密钥，留空表示不改；避免把掩码当新 Key 提交
   form.apiKey = ''
   form.model = row.model
   form.enabled = row.enabled
@@ -111,7 +114,7 @@ const handleSave = async () => {
       name: form.name.trim(),
       vendor: form.vendor,
       baseUrl: form.baseUrl.trim(),
-      apiKey: form.apiKey.trim() || undefined,
+      apiKey: form.apiKey.trim() || undefined, // 【学习】空串改成 undefined，配合后端「留空不改」
       model: form.model.trim(),
       enabled: form.enabled,
       isDefault: form.isDefault,

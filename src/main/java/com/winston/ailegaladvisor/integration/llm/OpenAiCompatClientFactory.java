@@ -29,7 +29,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
- * OpenAI 兼容客户端工厂 + 执行器（按 endpoint 缓存 Model）。
+ * OpenAI 兼容客户端工厂：按 endpoint 缓存同步/流式 Model，并执行 chat / streamChat。
+ * CUSTOM 允许空 Key；会把多条 system 合并成一条，并强制 HTTP/1.1。
  */
 @Slf4j
 @Component
@@ -46,6 +47,7 @@ public class OpenAiCompatClientFactory {
         if (endpoint == null) {
             throw new IllegalStateException("LLM 端点缺少 apiKey");
         }
+        // 【学习】CUSTOM 本地端点允许空 Key；云端厂商缺 Key 则直接失败，避免带着空凭证去打公网
         if (!StringUtils.hasText(endpoint.apiKey()) && !"CUSTOM".equalsIgnoreCase(endpoint.vendor())) {
             throw new IllegalStateException("LLM 端点缺少 apiKey");
         }

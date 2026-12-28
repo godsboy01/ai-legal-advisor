@@ -20,7 +20,8 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
- * Spring Security + JWT 配置。
+ * Spring Security + JWT 配置：无状态会话、公开登录注册、其余接口需认证。
+ * 把 JwtAuthenticationFilter 插到表单登录过滤器之前；未登录由 JSON EntryPoint 返回。
  */
 @Configuration
 @EnableWebSecurity
@@ -35,6 +36,7 @@ public class SecurityConfig {
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // 【学习】未登录访问回 JSON Result，避免 Security 默认吐 HTML，前端无法按 code 处理
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint))
                 .authorizeHttpRequests(auth -> auth
                         // 【学习】SSE 完成后 Tomcat 会走 ASYNC 二次分发；此时无 JWT，若不放行会 Access Denied

@@ -22,6 +22,7 @@ final class CitationReranker {
         List<LawCitation> pool = new ArrayList<>(candidates);
         Set<String> distinctive = LexicalScorer.distinctiveTokens(query);
         Set<String> present = tokensPresentInAny(pool, distinctive);
+        // 【学习】先用问句里最长且库中出现过的区分词收窄候选，再按原分+词面分重排
         Set<String> core = longestPresent(present);
         if (!core.isEmpty()) {
             List<LawCitation> filtered = new ArrayList<>();
