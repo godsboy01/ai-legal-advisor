@@ -45,6 +45,13 @@ public class ChatRagRouter {
         if (!ragProperties.isRouterEnabled()) {
             return new RagDecision(true, original);
         }
+        RagIntentGate.Verdict gate = RagIntentGate.classify(original);
+        if (gate == RagIntentGate.Verdict.SKIP) {
+            return new RagDecision(false, "");
+        }
+        if (gate == RagIntentGate.Verdict.RETRIEVE) {
+            return new RagDecision(true, original);
+        }
         try {
             List<LlmMessage> prompt = buildPrompt(sessionId, original);
             String raw = llmGateway.chatWithoutAppSystem(providerId, prompt);

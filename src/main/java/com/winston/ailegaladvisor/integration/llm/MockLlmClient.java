@@ -97,12 +97,15 @@ public class MockLlmClient implements LlmClient {
             return true;
         }
         String normalized = query.toLowerCase();
+        if (query.contains("合同") || query.contains("押金") || query.contains("劳动")
+                || query.contains("赔偿") || query.contains("法院") || query.contains("租赁")) {
+            return false;
+        }
         return "你好".equals(query)
                 || "您好".equals(query)
                 || "在吗".equals(query)
                 || "谢谢".equals(query)
                 || "hello".equals(normalized)
-                || "hi".equals(normalized)
-                || query.startsWith("你好");
+                || "hi".equals(normalized);
     }
 }

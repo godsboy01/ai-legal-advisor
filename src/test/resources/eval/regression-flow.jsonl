@@ -1,0 +1,6 @@
+{"id":"flow-001","query":"你好","tags":["chitchat","flow"],"expect":{"citations":"empty"}}
+{"id":"flow-002","query":"谢谢","tags":["chitchat","flow"],"expect":{"citations":"empty"}}
+{"id":"flow-003","query":"房东到期不退押金怎么办","tags":["legal","flow"],"seedKnowledge":true,"expect":{"citations":"required","citationMustContain":"押金"}}
+{"id":"flow-004","query":"你好，房东到期不退押金怎么办","tags":["legal","mixed","flow"],"seedKnowledge":true,"expect":{"citations":"required"}}
+{"id":"flow-005","query":"根据我上传的材料，押金约定是多少？合同编号是什么？","tags":["material","flow"],"material":"lease-deposit-8600.txt","expect":{"promptMustInclude":["8600","HT-2026-8600","lease-deposit-8600.txt"]}}
+{"id":"flow-006","query":"根据我上传的材料，解除通知是哪一天作出的？","tags":["material","flow"],"material":"labor-termination-note.txt","expect":{"promptMustInclude":["2026年3月12日","严重违反规章制度"]}}

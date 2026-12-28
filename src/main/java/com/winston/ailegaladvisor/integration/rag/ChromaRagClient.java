@@ -38,16 +38,20 @@ public class ChromaRagClient {
     }
 
     public boolean healthOk() {
+        HealthResponse resp = health();
+        return resp != null && resp.isOk();
+    }
+
+    public HealthResponse health() {
         try {
             String body = HttpRequest.get(baseUrl() + "/health")
                     .timeout(5_000)
                     .execute()
                     .body();
-            HealthResponse resp = JSONUtil.toBean(body, HealthResponse.class);
-            return resp != null && resp.isOk();
+            return JSONUtil.toBean(body, HealthResponse.class);
         } catch (Exception ex) {
             log.warn("Chroma RAG 健康检查失败: {}", ex.getMessage());
-            return false;
+            return null;
         }
     }
 

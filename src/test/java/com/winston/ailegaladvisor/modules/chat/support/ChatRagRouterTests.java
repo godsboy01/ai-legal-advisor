@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,13 +42,19 @@ class ChatRagRouterTests {
 
     @Test
     void greetingJsonSkipsRetrieval() {
-        when(sessionPromptAssembler.recentDialogue(3L)).thenReturn(List.of());
-        when(llmGateway.chatWithoutAppSystem(eq(9L), any()))
-                .thenReturn("{\"needRag\":false,\"query\":\"\"}");
-
         ChatRagRouter.RagDecision decision = router.decide(3L, "你好", 9L);
 
         assertFalse(decision.needRag());
+        verify(llmGateway, never()).chatWithoutAppSystem(eq(9L), any());
+    }
+
+    @Test
+    void obviousLegalQuestionRetrievesWithoutRouterModel() {
+        ChatRagRouter.RagDecision decision = router.decide(3L, "房东到期不退押金怎么办", 9L);
+
+        assertTrue(decision.needRag());
+        assertEquals("房东到期不退押金怎么办", decision.query());
+        verify(llmGateway, never()).chatWithoutAppSystem(eq(9L), any());
     }
 
     @Test
@@ -69,10 +76,10 @@ class ChatRagRouterTests {
         when(llmGateway.chatWithoutAppSystem(eq(9L), any()))
                 .thenReturn("我是法律顾问，下面开始分析。");
 
-        ChatRagRouter.RagDecision decision = router.decide(3L, "押金不退怎么办", 9L);
+        ChatRagRouter.RagDecision decision = router.decide(3L, "请继续说明刚才的情况", 9L);
 
         assertTrue(decision.needRag());
-        assertEquals("押金不退怎么办", decision.query());
+        assertEquals("请继续说明刚才的情况", decision.query());
     }
 
     @Test
@@ -81,10 +88,10 @@ class ChatRagRouterTests {
         when(llmGateway.chatWithoutAppSystem(eq(9L), any()))
                 .thenReturn("{\"needRag\":true,\"query\":\"  \"}");
 
-        ChatRagRouter.RagDecision decision = router.decide(3L, "劳动合同解除", 9L);
+        ChatRagRouter.RagDecision decision = router.decide(3L, "请继续说明刚才的情况", 9L);
 
         assertTrue(decision.needRag());
-        assertEquals("劳动合同解除", decision.query());
+        assertEquals("请继续说明刚才的情况", decision.query());
     }
 
     @Test

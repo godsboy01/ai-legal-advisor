@@ -27,7 +27,12 @@ import {
   uploadFile,
   type UserFile,
 } from '@/api/file'
-import { fetchLlmOptions, type LlmProviderOption } from '@/api/llm'
+import {
+  fetchLlmOptions,
+  fetchLlmPreference,
+  saveLlmPreference,
+  type LlmProviderOption,
+} from '@/api/llm'
 import { useUserStore } from '@/stores/user'
 
 export function useChatPage() {
@@ -115,9 +120,22 @@ const persistLastProviderId = (id: number) => {
   } catch {
     // 隐私模式等写失败时不影响对话
   }
+  if (id > 0) {
+    void saveLlmPreference(id).catch(() => undefined)
+  }
 }
 
-const resolvePreferredProviderId = (options: LlmProviderOption[]): number => {
+const resolvePreferredProviderId = (
+  options: LlmProviderOption[],
+  serverProviderId?: number | null,
+): number => {
+  if (
+    serverProviderId != null &&
+    serverProviderId > 0 &&
+    options.some((item) => optionProviderId(item) === serverProviderId)
+  ) {
+    return serverProviderId
+  }
   const last = readLastProviderId()
   if (last != null && options.some((item) => optionProviderId(item) === last)) {
     return last
@@ -515,7 +533,8 @@ onMounted(async () => {
   await loadSessions()
   try {
     llmOptions.value = await fetchLlmOptions()
-    selectedProviderId.value = resolvePreferredProviderId(llmOptions.value)
+    const preference = await fetchLlmPreference().catch(() => ({ providerId: null }))
+    selectedProviderId.value = resolvePreferredProviderId(llmOptions.value, preference.providerId)
     llmOptionsReady = true
     persistLastProviderId(selectedProviderId.value)
   } catch {

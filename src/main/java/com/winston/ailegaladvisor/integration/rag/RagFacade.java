@@ -54,10 +54,10 @@ public class RagFacade {
             return List.of();
         }
         int topK = Math.max(1, ragProperties.getTopK());
-        int candidateK = Math.max(topK * 3, 6);
+        int candidateK = Math.max(topK * 4, 8);
         List<LawCitation> knowledge = knowledgeRagStore.retrieve(query, candidateK);
         // 前端「查看原文」用完整切片；进 Prompt 时在 buildContextBlock 再截断
-        return takeTopK(knowledge, topK);
+        return takeTopK(CitationReranker.rerank(query, knowledge, candidateK), topK);
     }
 
     private List<LawCitation> takeTopK(List<LawCitation> hits, int topK) {

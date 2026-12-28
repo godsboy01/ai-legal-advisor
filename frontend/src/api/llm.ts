@@ -56,6 +56,16 @@ export function fetchLlmOptions() {
   return getData(request.get<ApiResult<LlmProviderOption[]>>('/api/v1/llm/providers/options'))
 }
 
+export function fetchLlmPreference() {
+  return getData(request.get<ApiResult<{ providerId: number | null }>>('/api/v1/llm/preference'))
+}
+
+export function saveLlmPreference(providerId: number) {
+  return getData(
+    request.put<ApiResult<{ providerId: number }>>('/api/v1/llm/preference', { providerId }),
+  )
+}
+
 export function fetchLlmProviders() {
   return getData(request.get<ApiResult<LlmProvider[]>>('/api/v1/llm/providers'))
 }

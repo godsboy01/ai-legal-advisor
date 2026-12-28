@@ -71,9 +71,10 @@ Windows 可用 `.\mvnw.cmd`，RAG 可用 `.\notebooks\rag_service\start_rag_wind
 ```bash
 ./scripts/verify.sh
 ./mvnw test
+python scripts/eval_live.py      # 需后端已启动，默认 smoke
 ```
 
-Windows 请用 Git Bash 跑 `verify.sh`。
+Windows 请用 Git Bash 跑 `verify.sh`。咨询主链路的验证仪、测试集与回归集见 [docs/eval/README.md](docs/eval/README.md)。
 
 ## 项目结构
 
@@ -84,6 +85,8 @@ AiLegalAdvisor/
 ├── frontend/                                   # Vue 前端
 ├── notebooks/rag_service/                      # 本地 BGE + Chroma
 ├── scripts/verify.sh                           # 健康检查
+├── scripts/eval_live.py                        # 现场咨询评测
+├── docs/eval/                                  # 测试集 / 回归集 / 材料
 └── docs/agile/                                 # 协作流程
 ```
 

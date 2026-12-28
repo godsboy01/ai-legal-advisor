@@ -35,6 +35,7 @@ Schema：`src/main/resources/db/schema.sql`，增量脚本同目录 `schema_vN_*
 ./scripts/verify.sh --backend
 ./scripts/verify.sh --frontend
 ./scripts/verify.sh --fast       # 不做前端构建
+python scripts/eval_live.py      # 现场咨询评测，需后端已起；默认 smoke
 
 ./mvnw spring-boot:run
 cd frontend && npm run dev       # /api 代理到 :8080
@@ -85,6 +86,7 @@ cd frontend; npm run dev
 | [docs/agile/团队手册.md](docs/agile/团队手册.md) | 三角色流程 |
 | [docs/agile/BOARD.md](docs/agile/BOARD.md) | 任务看板（只有 PM 写） |
 | [docs/agile/ledger.md](docs/agile/ledger.md) | 范围外问题账本 |
+| [docs/eval/README.md](docs/eval/README.md) | 咨询主链路验证仪、测试集、回归集 |
 
 ## 完成标准
 
