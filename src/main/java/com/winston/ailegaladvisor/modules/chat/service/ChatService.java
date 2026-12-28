@@ -117,6 +117,10 @@ public class ChatService {
         chatSessionMapper.deleteById(sessionId);
     }
 
+    /**
+     * 历史引用以落库当时的 citations_json 为准。
+     * 改版前或当时未检索的消息保持空引用，打开会话时不重新检索补齐。
+     */
     public List<MessageResponse> listMessages(Long userId, Long sessionId) {
         requireOwnedSession(userId, sessionId);
         return chatMessageMapper.selectList(new LambdaQueryWrapper<ChatMessage>()
@@ -292,12 +296,20 @@ public class ChatService {
     }
 
     private List<LawCitation> retrieveIfNeeded(Long sessionId, String userQuery, Long providerId) {
+        long routeStarted = System.nanoTime();
         ChatRagRouter.RagDecision decision = chatRagRouter.decide(sessionId, userQuery, providerId);
+        long routeMs = (System.nanoTime() - routeStarted) / 1_000_000L;
         if (!decision.needRag()) {
-            log.debug("本轮跳过 RAG sessionId={} query={}", sessionId, userQuery);
+            log.info("RAG两段式 sessionId={} needRag=false routeMs={} retrieveMs=0 citations=0",
+                    sessionId, routeMs);
             return List.of();
         }
-        return ragFacade.retrieve(decision.query());
+        long retrieveStarted = System.nanoTime();
+        List<LawCitation> citations = ragFacade.retrieve(decision.query());
+        long retrieveMs = (System.nanoTime() - retrieveStarted) / 1_000_000L;
+        log.info("RAG两段式 sessionId={} needRag=true routeMs={} retrieveMs={} citations={}",
+                sessionId, routeMs, retrieveMs, citations.size());
+        return citations;
     }
 
     private void finishCancelled(Long sessionId, SseEmitter emitter, String partial,

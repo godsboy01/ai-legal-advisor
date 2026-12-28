@@ -84,6 +84,30 @@ class ChatCitationFlowTests {
     }
 
     @Test
+    void thanksSyncHasNoCitations() {
+        Long sessionId = createSession();
+        SendMessageRequest request = new SendMessageRequest();
+        request.setContent("谢谢");
+
+        MessageResponse response = chatService.sendMessage(USER_ID, sessionId, request);
+
+        assertTrue(response.getCitations() == null || response.getCitations().isEmpty());
+    }
+
+    @Test
+    void greetingPrefixedLegalQuestionStillRetrieves() {
+        seedKnowledge();
+        Long sessionId = createSession();
+        SendMessageRequest request = new SendMessageRequest();
+        request.setContent("你好，房东到期不退押金怎么办");
+
+        MessageResponse response = chatService.sendMessage(USER_ID, sessionId, request);
+
+        assertNotNull(response.getCitations());
+        assertFalse(response.getCitations().isEmpty());
+    }
+
+    @Test
     void legalSyncPersistsCitationsForHistory() {
         seedKnowledge();
         Long sessionId = createSession();
@@ -122,6 +146,26 @@ class ChatCitationFlowTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].citations[0].title").value("民法典押金"))
                 .andExpect(jsonPath("$.data[0].citations[0].content").value("押金应当返还"));
+    }
+
+    @Test
+    void historyApiKeepsLegacyMessagesWithoutCitations() throws Exception {
+        Long sessionId = createSession();
+        ChatMessage assistant = new ChatMessage();
+        assistant.setSessionId(sessionId);
+        assistant.setRole("assistant");
+        assistant.setContent("这是改版前的历史回答。");
+        assistant.setCitationsJson(null);
+        assistant.setStatus("SUCCESS");
+        assistant.setCreatedAt(LocalDateTime.now());
+        chatMessageMapper.insert(assistant);
+
+        mockMvc.perform(get("/api/v1/sessions/" + sessionId + "/messages")
+                        .header("Authorization", bearer())
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].content").value("这是改版前的历史回答。"))
+                .andExpect(jsonPath("$.data[0].citations").isEmpty());
     }
 
     @Test

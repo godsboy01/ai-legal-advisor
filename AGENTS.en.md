@@ -34,6 +34,7 @@ Schema: `src/main/resources/db/schema.sql`. Incremental scripts in the same dire
 ./scripts/verify.sh --backend
 ./scripts/verify.sh --frontend
 ./scripts/verify.sh --fast       # skip frontend build
+python scripts/eval_live.py      # live consult eval; backend must be up; smoke by default
 
 ./mvnw spring-boot:run
 cd frontend && npm run dev       # `/api` proxies to :8080
@@ -84,6 +85,7 @@ A red `verify.sh` is a new problem. Do not weaken strict options, skip tests, or
 | [docs/agile/团队手册.md](docs/agile/团队手册.md) | Three-role workflow |
 | [docs/agile/BOARD.md](docs/agile/BOARD.md) | Task board (PM writes this) |
 | [docs/agile/ledger.md](docs/agile/ledger.md) | Out-of-scope ledger |
+| [docs/eval/README.md](docs/eval/README.md) | Consult-path harness, test set, regression set |
 
 ## Done criteria
 

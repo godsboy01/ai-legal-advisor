@@ -20,6 +20,7 @@
 | DW-010 | T-0004 | P2 | 无 DB 层事务测试基建：H2 下 `sql.init.mode=never`、`schema.sql` 含 MySQL 专有语法、无 Mockito，事务回滚只能靠代码审查 + grep（与 DW-008 同源） | `src/test/` | 已关闭(2026-12-26, H2 schema + `ChatPersistenceRollbackTests`) |
 | DW-011 | T-0004 | P2 | 材料上传先落盘后写库，`userFileMapper.insert` 失败会留孤儿文件，无清理/补偿（standards 裁决 I 的要求未落地） | `modules/file/service/FileService.java:50-90` | 已关闭(2026-12-26, insert 失败删除已落盘对象) |
 | DW-012 | 进度看板 | P1 | `/api/users` 仅要求登录，任意 USER 可列全站用户并创建账号 | `modules/user/controller/UserController.java` | 已关闭(2026-12-26, `requireAdmin()` + MockMvc 401/403/200) |
+| DW-013 | P1-1 | P2 | 当前知识库 437 条 ACTIVE 切片中含「押金」的为 0 条；「房东到期不退押金」只能召回民法典租赁相邻条款。需另传含押金约定的文献后才能验收 Hit@3 含押金条文 | `law_chunk` / 知识库语料 | 待排期 |
 
 ## 严重度定义
 

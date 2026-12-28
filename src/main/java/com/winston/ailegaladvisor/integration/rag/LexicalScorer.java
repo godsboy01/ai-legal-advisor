@@ -109,7 +109,17 @@ final class LexicalScorer {
         return 0;
     }
 
-    private static double tokenWeight(String token) {
+    static Set<String> distinctiveTokens(String query) {
+        Set<String> tokens = new HashSet<>();
+        for (String token : tokenize(query)) {
+            if (token.length() >= 2 && tokenWeight(token) >= 1.6) {
+                tokens.add(token);
+            }
+        }
+        return tokens;
+    }
+
+    static double tokenWeight(String token) {
         if (WEAK_TOKENS.contains(token)) {
             return 0.15;
         }

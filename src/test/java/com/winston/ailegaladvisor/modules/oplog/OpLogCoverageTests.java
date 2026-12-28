@@ -27,6 +27,7 @@ class OpLogCoverageTests {
             com.winston.ailegaladvisor.modules.file.controller.FileController.class,
             com.winston.ailegaladvisor.modules.knowledge.controller.LawKnowledgeController.class,
             com.winston.ailegaladvisor.modules.llmconfig.controller.LlmProviderController.class,
+            com.winston.ailegaladvisor.modules.llmconfig.controller.LlmPreferenceController.class,
             com.winston.ailegaladvisor.modules.oplog.controller.OperationLogController.class,
             com.winston.ailegaladvisor.modules.user.controller.UserController.class
     );

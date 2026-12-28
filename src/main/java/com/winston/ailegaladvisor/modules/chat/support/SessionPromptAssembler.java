@@ -7,6 +7,7 @@ import com.winston.ailegaladvisor.integration.rag.LawCitation;
 import com.winston.ailegaladvisor.integration.rag.RagFacade;
 import com.winston.ailegaladvisor.modules.chat.entity.ChatMessage;
 import com.winston.ailegaladvisor.modules.chat.mapper.ChatMessageMapper;
+import com.winston.ailegaladvisor.modules.file.support.SessionMaterialReader;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.memory.ChatMemory;
@@ -31,6 +32,7 @@ public class SessionPromptAssembler {
     private final ChatMessageMapper chatMessageMapper;
     private final LlmProperties llmProperties;
     private final RagFacade ragFacade;
+    private final SessionMaterialReader sessionMaterialReader;
 
     /**
      * 组装发送给模型的消息列表（不含全局 system；由 RoutingLlmClient 前置）。
@@ -59,6 +61,10 @@ public class SessionPromptAssembler {
         }
 
         List<LlmMessage> prompt = new ArrayList<>();
+        String materialBlock = sessionMaterialReader.buildContextBlock(sessionId);
+        if (StringUtils.hasText(materialBlock)) {
+            prompt.add(new LlmMessage("system", materialBlock));
+        }
         String ragBlock = ragFacade.buildContextBlock(citations == null ? List.of() : citations);
         if (StringUtils.hasText(ragBlock)) {
             // 【学习】本轮检索上下文用 system，避免污染用户历史气泡
@@ -106,10 +112,12 @@ public class SessionPromptAssembler {
         int budget = Math.max(1, maxContextChars);
         List<LlmMessage> systemPrefix = new ArrayList<>();
         List<LlmMessage> rest = new ArrayList<>();
+        boolean collectingSystem = true;
         for (LlmMessage item : messages) {
-            if ("system".equalsIgnoreCase(item.getRole()) && systemPrefix.isEmpty()) {
+            if (collectingSystem && "system".equalsIgnoreCase(item.getRole())) {
                 systemPrefix.add(item);
             } else {
+                collectingSystem = false;
                 rest.add(item);
             }
         }
